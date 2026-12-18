@@ -514,7 +514,7 @@ function sleepSimple(ser, s, e) {
   if (stages.some((x) => x.v > 0)) {
     out.push(h('p', { class: 'chart-title' }, '一般一晚的組成'),
       h('p', { class: 'about' }, '手錶把睡著的時間分成幾種階段：深睡、核心（較淺的睡眠）、REM（多半在作夢的階段）；「夜裡醒來」是中途短暫醒著的時間。'),
-      barChart(stages.map((x) => ({ ...x, text: dur(x.v) })), '一般一晚各睡眠階段的時數', true));
+      hbars(stages.map((x) => ({ ...x, text: dur(x.v) })), '一般一晚各睡眠階段的時數'));
   }
 
   // 平日與週末（以結束日判斷：週六、週日早上醒來的那晚算週末）
@@ -528,6 +528,60 @@ function sleepSimple(ser, s, e) {
         ['一般睡多久', dur(a.asleep), dur(b.asleep)],
         ['紀錄晚數', `${a.n} 晚`, `${b.n} 晚`],
       ]));
+  }
+  return out;
+}
+
+// 活動、心臟頁簡單模式的細節：一般範圍、最近 14 天、星期幾、最多的幾天；
+// 「一般」一律取中位數／中間一半，少數只戴半天或異常的日子不會把數字拉走
+function metricDetails(m, ser, s, e) {
+  const days = [];
+  for (let d = s; d <= e; d++) {
+    if (ser.get(d)) {
+      days.push([d, ser.get(d)]);
+    }
+  }
+  if (!days.length) {
+    return [];
+  }
+  const out = [], f = (v) => fmt(m, v), recent = days.slice(-14);
+  if (m.kind === 'event') {
+    out.push(h('p', { class: 'chart-title' }, '最近有紀錄的日子'),
+      h('ul', { class: 'facts' }, days.slice(-5).reverse().map(([d, x]) => h('li', {}, `${wd(d)}　${x.v} 次`))));
+    return out;
+  }
+  if (days.length >= 4) {
+    const vals = days.map(([, x]) => x.v), lo = S.quantile(vals, 0.25), hi = S.quantile(vals, 0.75);
+    out.push(h('p', { class: 'lead' }, f(lo) === f(hi) ? `大多數日子都在 ${f(lo)} 左右。` : `一半的日子在 ${f(lo)}～${f(hi)} 之間。`));
+  }
+  // 一天量很多次的（例如心跳）：最近 14 天每天的最低～最高，點是當天平均
+  if (m.kind === 'avg' && S.median(days.map(([, x]) => x.n)) > 1) {
+    const lo = Math.min(...recent.map(([, x]) => x.min)), hi = Math.max(...recent.map(([, x]) => x.max)), pct = (v) => ((v - lo) / (hi - lo || 1)) * 100;
+    const rows = recent.map(([d, x]) => {
+      const bar = h('i'), dot = h('b');
+      bar.style.left = `${pct(x.min)}%`;
+      bar.style.width = `${Math.max(1, pct(x.max) - pct(x.min))}%`;
+      dot.style.left = `${pct(x.v)}%`;
+      return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${wd(d)}，最低 ${f(x.min)}、最高 ${f(x.max)}、平均 ${f(x.v)}` },
+        h('span', { class: 'dlab' }, wd(d)), h('div', { class: 'dtrack range', 'aria-hidden': 'true' }, bar, dot), h('span', { class: 'dval' }, `${nf(m.digits).format(x.min)}–${nf(m.digits).format(x.max)}`));
+    });
+    out.push(h('p', { class: 'chart-title' }, `最近 ${recent.length} 天：每天最低到最高（圓點是當天平均，單位 ${m.unit}）`),
+      h('div', { class: 'diary story-chart', role: 'list' }, rows));
+    out.push(h('p', { class: 'about' }, `一般一天最低大約 ${f(S.median(days.map(([, x]) => x.min)))}、最高大約 ${f(S.median(days.map(([, x]) => x.max)))}。運動時心跳會上升，最高值多半出現在運動或走動的時候。`));
+  } else {
+    out.push(h('p', { class: 'chart-title' }, `最近 ${recent.length} 天`),
+      ['sum', 'dur'].includes(m.kind)
+        ? barChart(recent.map(([d, x]) => ({ label: md(d), v: x.v, text: f(x.v) })), `${plainLabel(m)}，最近每天`)
+        : pointLine(recent.map(([d, x]) => ({ d, v: x.v })), recent[0][0], recent[recent.length - 1][0], f, `${plainLabel(m)}，最近每天`));
+  }
+  if (['sum', 'dur'].includes(m.kind) && days.length >= 14) {
+    const byWd = [...'一二三四五六日'].map((c, i) => {
+      const v = S.median(days.filter(([d]) => S.weekday(d) === i).map(([, x]) => x.v));
+      return { label: `週${c}`, v, text: v == null ? '' : f(v) };
+    });
+    out.push(h('p', { class: 'chart-title' }, '星期幾的一般值（中位數）'), hbars(byWd, `${plainLabel(m)}，星期幾的一般值`));
+    const top = [...days].sort((a, b) => b[1].v - a[1].v).slice(0, 3);
+    out.push(h('p', { class: 'chart-title' }, '最多的 3 天'), h('ul', { class: 'facts' }, top.map(([d, x]) => h('li', {}, `${wd(d)}　${f(x.v)}`))));
   }
   return out;
 }
@@ -601,8 +655,19 @@ const md = (d) => {
 };
 
 // 單一序列長條圖：不需圖例，最高的一根直接標數值
-// all：類別少時每根都標數值（星期、時段、睡眠階段），否則只標最高
-function barChart(items, aria, all = false) {
+// 類別少、每項都要標數值時用的橫條清單（HTML 排版，手機上數值不會互相重疊）
+function hbars(items, aria) {
+  const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
+  return h('div', { class: 'diary story-chart', role: 'list', 'aria-label': aria }, items.map((x) => {
+    const bar = h('i');
+    bar.style.left = '0';
+    bar.style.width = `${((x.v ?? 0) / max) * 100}%`;
+    return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${x.label}：${x.text || '無紀錄'}` },
+      h('span', { class: 'dlab' }, x.label), h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, x.text));
+  }));
+}
+
+function barChart(items, aria) {
   const W = 600, H = 170, T = 24, B = 22, n = items.length;
   const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
   const bw = W / n, gap = Math.min(10, bw * 0.3);
@@ -616,9 +681,7 @@ function barChart(items, aria, all = false) {
       const r = sv('rect', { class: i === hi ? 'bar hi' : 'bar', x: bx, y: H - B - hgt, width: w, height: hgt, rx: Math.min(4, w / 2) });
       r.append(sv('title', {}, `${x.label}：${x.text}`));
       svg.append(r);
-      if (all) {
-        svg.append(sv('text', { class: 'axis val', x: cx, y: H - B - hgt - 7, 'text-anchor': 'middle' }, x.text));
-      } else if (i === hi) {
+      if (i === hi) {
         svg.append(sv('text', { class: 'axis val', y: H - B - hgt - 7, ...edgeAnchor(cx, W, bx, bx + w) }, `最高 ${x.text}`));
       }
     }
@@ -926,7 +989,8 @@ function metricBody(m) {
   const cap = `${m.label}，本期 ${fmtRange([s, e])}：${fmt(m, pval(m, cur))}（${cur.valid}／${cur.days} 天有資料）` +
     (prev ? `；前期 ${fmtRange(cr)}：${fmt(m, pval(m, prev))}（${prev.valid}／${prev.days} 天）` : '') +
     (cur.max && m.kind !== 'event' ? `；最高 ${fmtDay(cur.max.d)} ${fmt(m, cur.max.v)}。` : '。');
-  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e), ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : [])));
+  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e),
+    ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : m.tab === 'activity' || m.tab === 'heart' ? metricDetails(m, ser, s, e) : [])));
   out.push(h('figure', { class: 'chart pro' }, box, h('figcaption', {}, cap)));
   drawChart(box, curB, prevB, ma, m);
   if (m.kind === 'sleep') {
@@ -1263,9 +1327,9 @@ function workoutsSimple(all, types, s, e, gran) {
     bySlot[slots.findIndex(([, a, b]) => hh >= a && hh < b)]++;
   }
   out.push(h('p', { class: 'chart-title' }, '星期幾運動'),
-    barChart([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], text: `${byWd[i]} 次` })), '星期幾運動的次數', true),
+    hbars([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], text: `${byWd[i]} 次` })), '星期幾運動的次數'),
     h('p', { class: 'chart-title' }, `幾點開始運動（${slots.map(([n, a, b]) => `${n} ${a % 24}–${b % 24}`).join('、')} 點）`),
-    barChart(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次` })), '各時段開始運動的次數', true));
+    hbars(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次` })), '各時段開始運動的次數'));
 
   const longest = all.reduce((a, w) => (w.dur > a.dur ? w : a), all[0]);
   const far = all.filter((w) => w.km).reduce((a, w) => (!a || w.km > a.km ? w : a), null);

@@ -129,6 +129,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .dval { font-size: .85rem; text-align: right; }
 .dtrack { position: relative; height: .8rem; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: linear-gradient(90deg, transparent calc(28.57% - .5px), var(--line) 0 calc(28.57% + .5px), transparent 0 calc(71.43% - .5px), var(--line) 0 calc(71.43% + .5px), transparent 0); } /* 00:00、06:00 */
 .dtrack i { position: absolute; top: 0; bottom: 0; background: var(--s1); border-radius: 4px; transform-origin: left; animation: grow-x .6s cubic-bezier(.3,.7,.4,1) both; }
+.dtrack.range, .dtrack.bar { background: none; border: 0; }
+.dtrack.bar { height: 1rem; }
+.dtrack.range i { background: color-mix(in srgb, var(--s1) 45%, transparent); }
+.dtrack b { position: absolute; top: 50%; width: .7rem; height: .7rem; margin: -.35rem 0 0 -.35rem; border-radius: 50%; background: var(--s1); border: 2px solid var(--surface); }
 .dtick { position: relative; height: 1.2rem; }
 .dtick span { position: absolute; transform: translateX(-50%); }
 @media (max-width: 600px) { .drow { grid-template-columns: 5.6em 1fr 5.4em; gap: .35rem; } .dlab, .dval, .dtick span { font-size: .78rem; } }

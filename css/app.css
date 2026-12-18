@@ -146,7 +146,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .story-chart svg { min-width: 0 !important; }
 .bars .bar { fill: var(--s1); opacity: .55; transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.3,.7,.4,1) both; }
 .bars .bar.hi { opacity: 1; }
-.bars .val { fill: var(--ink); font-weight: 600; }
+.bars .val, .points .val { fill: var(--ink); font-weight: 600; }
+.points .dot { animation: fade .5s ease-out .5s both; }
+.points .dot.sm { stroke: none; }
 .story-chart .axis { font-size: 13px; }
 @media (max-width: 600px) { .chartbox.story-chart svg:not(.fixed) .axis { font-size: 22px; } }
 .story-meters { display: flex; flex-direction: column; gap: 6px; }

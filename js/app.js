@@ -397,7 +397,9 @@ function renderOverview() {
   const picks = cr ? rows.filter((r) => !r.low && r.c.diff != null && fmtDiff(r.m, r.c) !== '→ 持平').slice(0, 3) : [];
   const summary = h('ul', { id: 'summary' },
     ...(picks.length
-      ? picks.map(({ m, cur, prev, c }) => h('li', {}, `${m.label}：本期 ${fmt(m, pval(m, cur))}，${cmpName().slice(1)} ${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}。`))
+      ? picks.map(({ m, cur, prev, c }) => h('li', {},
+        h('span', { class: 'pro' }, `${m.label}：本期 ${fmt(m, pval(m, cur))}，${cmpName().slice(1)} ${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}。`),
+        h('span', { class: 'simple-only' }, `${plainLabel(m)} ${fmt(m, pval(m, cur))}，${plainVersus(m, pval(m, cur), pval(m, prev))}。`)))
       : [h('li', {}, cr ? '沒有資料足夠且有變化的指標。' : '目前未設定比較期間。')]));
   $('dash').replaceChildren(...dashTiles(s, e, cr), h('section', { class: 'tile' }, h('h3', {}, '重點變化'), summary));
   const m = METRICS.get(st.metric);
@@ -406,22 +408,20 @@ function renderOverview() {
   $('heat').replaceChildren(...(m ? heatBlock(m) : []));
 }
 
+// 小圖縱軸留白：至少涵蓋數值 ±5%，避免小變化被放大成大起伏（走勢小圖與點線圖共用）
+const padOf = (lo, hi) => Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1);
 const cmpName = () => ({ prev: '較前期', year: '較去年同期', custom: '較比較期' })[st.cmp] ?? '';
 
 // 卡片內的走勢小圖：期間長於 45 天時取週平均。純裝飾，數值已在卡片文字中
 function spark(ser, s, e) {
-  const b = S.buckets(ser, s, e, e - s > 45 ? 'week' : 'day').map((x) => x.v);
-  const vals = b.filter((v) => v != null);
-  if (vals.length < 2) {
+  const b = S.buckets(ser, s, e, e - s > 45 ? 'week' : 'day');
+  const pts = b.map((x, i) => [i, x.v]).filter(([, v]) => v != null);
+  if (pts.length < 2) {
     return null;
   }
-  const W = 200, H = 36, lo = Math.min(...vals), hi = Math.max(...vals);
-  let d = '';
-  b.forEach((v, i) => {
-    if (v != null) {
-      d += `${i && b[i - 1] != null ? 'L' : 'M'}${((i / (b.length - 1)) * W).toFixed(1)} ${(H - 3 - ((v - lo) / (hi - lo || 1)) * (H - 6)).toFixed(1)}`;
-    }
-  });
+  const W = 200, H = 36, vals = pts.map(([, v]) => v), lo = Math.min(...vals), hi = Math.max(...vals), pad = padOf(lo, hi);
+  // 跨過沒資料的週直接相連（體重等不定期量測才不會斷成好幾截）
+  const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${((i / (b.length - 1)) * W).toFixed(1)} ${(H - 3 - ((v - lo + pad) / (hi - lo + 2 * pad)) * (H - 6)).toFixed(1)}`).join('');
   const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
   svg.append(sv('path', { d }));
   return svg;
@@ -516,9 +516,9 @@ function barChart(items, aria) {
 // 依日期位置連接各點，不因中間沒資料而斷線；上下留白避免放大小變化；標出第一點與最後一點
 // pts：[{ d, v, tip? }]，tip 為滑鼠提示文字（預設為日期）
 function pointLine(pts, s, e, txt, aria) {
-  const W = 600, H = 150, L = 16, R = 16, T = 30, B = 30;
+  const W = 600, H = 150, L = 16, R = 16, T = 26, B = 34;
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
-  const pad = Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1); // 縱軸至少涵蓋數值的 ±5%，避免小變化被放大成大起伏
+  const pad = padOf(lo, hi);
   const x = (d) => (e === s ? W / 2 : L + ((d - s) / (e - s)) * (W - L - R));
   const y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / (hi - lo + 2 * pad));
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'points', role: 'img', 'aria-label': aria });
@@ -529,13 +529,21 @@ function pointLine(pts, s, e, txt, aria) {
     c.append(sv('title', {}, `${p.tip ?? md(p.d)}：${txt(p.v)}`));
     svg.append(c);
   });
-  // 數值標籤放在線的另一側：相鄰點比它高（線從上方來）就標在下方
-  const label = (p, nb, anchor) => svg.append(
-    sv('text', { class: 'axis val', x: x(p.d), y: nb && y(nb.v) < y(p.v) ? y(p.v) + 20 : y(p.v) - 10, 'text-anchor': anchor }, txt(p.v)),
-    sv('text', { class: 'axis', x: x(p.d), y: H - 8, 'text-anchor': anchor }, md(p.d)));
-  label(pts[0], pts[1], 'start');
+  // 頭尾的日期與數值放在圖下方那一列，永遠不會被線壓到
+  const label = (p, anchor) => {
+    const t = sv('text', { class: 'axis', x: x(p.d), y: H - 8, 'text-anchor': anchor });
+    t.append(sv('tspan', {}, `${p.tip ?? md(p.d)}　`), sv('tspan', { class: 'val' }, txt(p.v)));
+    svg.append(t);
+  };
+  label(pts[0], 'start');
   if (pts.length > 1) {
-    label(pts[pts.length - 1], pts[pts.length - 2], 'end');
+    label(pts[pts.length - 1], 'end');
+  }
+  // 最高點（不是頭尾時）在點的正上方標「最高」：它是最上面的點，標籤不會壓到線
+  const top = pts.reduce((a, p) => (p.v > a.v ? p : a), pts[0]);
+  if (pts.length > 2 && top !== pts[0] && top !== pts[pts.length - 1] && top.v > Math.max(pts[0].v, pts[pts.length - 1].v)) {
+    svg.append(sv('circle', { class: 'dot', cx: x(top.d), cy: y(top.v), r: 5 }));
+    svg.append(sv('text', { class: 'axis val', x: Math.min(Math.max(x(top.d), 70), W - 70), y: y(top.v) - 10, 'text-anchor': 'middle' }, `最高 ${txt(top.v)}`));
   }
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
@@ -667,7 +675,7 @@ function storyPanel() {
 
 // ---------- 白話名稱、比較措辭與簡單圖（簡單模式用） ----------
 const plainOf = (m) => PLAIN[(m.type ?? '').replace(/^HK(Quantity|Category)TypeIdentifier/, '')];
-const plainLabel = (m) => (plainOf(m) ? m.label.replace(m.name, plainOf(m).name) : m.label).replace(/^日均/, '平均每天');
+const plainLabel = (m) => (plainOf(m) ? m.label.replace(m.name, plainOf(m).name) : m.label).replace(/^日均/, '平均每天').replace('（每日最高）', '');
 function plainVersus(m, cur, prev) {
   const words = ['sum', 'dur', 'event', 'sleep'].includes(m.kind) ? ['多', '少'] : /BodyMass$/.test(m.type ?? '') ? ['重', '輕'] : ['高', '低'];
   const temp = (m.type ?? '').endsWith('WristTemperature');
@@ -688,7 +696,16 @@ function simpleChart(m, ser, s, e) {
     }), `${name}，各時段${ev ? '次數' : m.kind === 'sleep' ? '每晚平均' : '每天平均'}`);
   }
   let pts = [];
-  if (m.lowFreq || e - s <= 31) {
+  if (m.kind === 'max' && e - s > 31) {
+    // 「每日最高」型：每週取最大的一次，和上方「最大的一次」句子一致
+    pts = S.buckets(ser, s, e, 'week').filter((b) => b.n).map((b) => {
+      let v = -Infinity;
+      for (let d = b.from; d <= b.to; d++) {
+        v = Math.max(v, ser.get(d)?.v ?? -Infinity);
+      }
+      return { d: b.from, v, tip: `${md(b.from)} 那週最大` };
+    });
+  } else if (m.lowFreq || e - s <= 31) {
     for (let d = s; d <= e; d++) {
       if (ser.get(d)) {
         pts.push({ d, v: ser.get(d).v });
@@ -708,6 +725,9 @@ function leadText(m) {
     return `${whenText()}沒有${plainOf(m)?.name ?? m.name}的紀錄。`;
   }
   const vs = plainVersus(m, v, prev?.valid ? pval(m, prev) : null);
+  if (m.kind === 'max') {
+    return `${whenText()}${plainLabel(m)}最大的一次是 ${fmt(m, v)}（${md(cur.max.d)}）${vs ? '，' + vs : ''}。`;
+  }
   return `${whenText()}${plainLabel(m)}是 ${fmt(m, v)}${vs ? '，' + vs : ''}。`;
 }
 

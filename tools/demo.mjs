@@ -1,4 +1,4 @@
-// 產生約 120 天、涵蓋多數頁籤的虛構展示檔（試用介面與截圖用）。
+// 產生約 18 個月、涵蓋多數頁籤的虛構展示檔（試用介面與截圖用）。
 // 用法：node tools/demo.mjs <輸出.zip>
 import fs from 'node:fs';
 import { buildZip, xmlDoc } from './synth.mjs';
@@ -19,8 +19,9 @@ const Q = 'HKQuantityTypeIdentifier';
 const R = (type, src, a, b, v, u) => ` <Record type="${Q}${type}" sourceName="${src}" unit="${u}" startDate="${ts(a)}" endDate="${ts(b)}" value="${v}"/>`;
 const SL = (a, b, v) => ` <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Apple Watch" startDate="${ts(a)}" endDate="${ts(b)}" value="HKCategoryValueSleepAnalysis${v}"/>`;
 const lines = [];
-for (let d = 0; d < 120; d++) {
-  const base = Date.UTC(2026, 2, 1) / 1000 - 28800 + d * 86400;
+// 2025/01/01 起約 18 個月，讓「今年」與「去年同期」都有資料
+for (let d = 0; d < 544; d++) {
+  const base = Date.UTC(2025, 0, 1) / 1000 - 28800 + d * 86400;
   if (r() < 0.08) {
     continue;
   }

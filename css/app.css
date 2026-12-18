@@ -106,6 +106,29 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chartbox .cell:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }
 .legend i.hm { width: 14px; height: 14px; border: 0; } .legend i.hm0 { background: #cce3fd; } .legend i.hm4 { background: #0e3d7e; }
 .legend i.hmx { background: repeating-linear-gradient(45deg, var(--surface) 0 3px, var(--ink2) 3px 4px); }
+/* 總覽戰情表 */
+#overview .cards { margin-top: 16px; }
+.card { display: flex; flex-direction: column; gap: 2px; }
+.card .v { font-size: 1.9rem; }
+.spark { width: 100%; height: 36px; margin: 6px 0 2px; overflow: visible; }
+.spark path { fill: none; stroke: var(--s1); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+@media (max-width: 900px) { .dash { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .dash { grid-template-columns: 1fr; } }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.tile h3 { margin: 0; font-size: .95rem; color: var(--ink2); font-weight: 600; }
+.tile .big { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.tile .big small { display: block; font-size: .85rem; font-weight: 400; color: var(--ink2); }
+.tile .link { margin-top: auto; align-self: flex-start; }
+.tile ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.kv dt { color: var(--ink2); } .kv dd { margin: 0; text-align: right; }
+.meter-row { display: grid; grid-template-columns: 3em 1fr 3em; gap: 8px; align-items: center; font-size: .9rem; }
+.meter-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--s1); border-radius: 4px; }
+.cmp-details { margin-top: 20px; }
+.cmp-details summary { font-weight: 600; }
 .top { border-bottom: 1px solid var(--line); max-width: none; padding: 4px max(16px, calc((100% - 1168px) / 2)); background: var(--surface); }
 h3 { font-size: 1.05rem; }
 details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }

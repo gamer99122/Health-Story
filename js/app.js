@@ -100,7 +100,9 @@ const localTime = (t, off) => new Date((t + off) * 1000).toISOString().slice(5, 
 
 // ---------- 狀態 ----------
 let worker = null, job = 0, file = null, data = null;
-const st = { tz: 'record', src: {}, range: null, rangeKey: '28', cmp: 'prev', cmpStart: null, metric: OVERVIEW[0].key, gran: 'day', tab: 'overview', wType: 'all' };
+// 預設今年、對比去年同期；granAuto 表示使用者尚未自選圖表粒度
+const DEFAULTS = { src: {}, range: null, rangeKey: 'year', cmp: 'year', cmpStart: null, gran: 'day', granAuto: true, tab: 'overview', wType: 'all' };
+const st = { tz: 'record', metric: OVERVIEW[0].key, ...structuredClone(DEFAULTS) };
 const say = (msg) => ($('live').textContent = msg);
 
 function show(id) {
@@ -121,7 +123,7 @@ function clearReport() {
   if ($('dayDlg').open) {
     $('dayDlg').close();
   }
-  for (const id of ['notes', 'cmpTable', 'cards', 'summary', 'trend', 'heat', 'panel', 'barInfo', 'quick', 'tMetric', 'tabs', 'dayBody']) {
+  for (const id of ['notes', 'cmpTable', 'cards', 'dash', 'trend', 'heat', 'panel', 'barInfo', 'quick', 'tMetric', 'tabs', 'dayBody']) {
     $(id).replaceChildren();
   }
 }
@@ -140,7 +142,7 @@ function start(f, keepSettings = false) {
   clearReport();
   file = f;
   if (!keepSettings) {
-    Object.assign(st, { src: {}, range: null, rangeKey: '28', cmp: 'prev', cmpStart: null, tab: 'overview', wType: 'all' });
+    Object.assign(st, structuredClone(DEFAULTS));
   }
   $('homeError').hidden = true;
   show('importing');
@@ -272,7 +274,7 @@ function initReport() {
     st.tab = 'overview';
   }
   if (!st.range || !Number.isFinite(first)) {
-    setQuick(st.rangeKey === 'custom' ? '28' : st.rangeKey, true);
+    setQuick(st.rangeKey === 'custom' ? DEFAULTS.rangeKey : st.rangeKey, true);
   }
   render();
 }
@@ -284,6 +286,9 @@ function setQuick(k, silent) {
     st.cmp = 'off';
   } else if (st.cmp === 'off' && !silent) {
     st.cmp = 'prev';
+  }
+  if (st.granAuto) {
+    st.gran = st.range[1] - st.range[0] > 90 ? 'week' : 'day'; // 長期間的每日折線太密
   }
   if (!silent) {
     render();
@@ -377,7 +382,8 @@ function renderOverview() {
     return h('button', { type: 'button', class: 'card', 'aria-label': `${m.label}，前往${TABS.find((t) => t[0] === m.tab)[1]}頁籤`, onclick: () => openTab(m.tab, m.key) },
       h('div', { class: 'k' }, m.label),
       h('div', { class: 'v' }, fmt(m, pval(m, cur))),
-      h('div', { class: 'd' }, cr ? `較前期 ${fmtDiff(m, c)}` : '未比較'),
+      h('div', { class: 'd' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
+      spark(ser, s, e),
       h('div', { class: 'n muted' }, n + (low ? '，⚠ 資料不足' : '')),
     );
   }));
@@ -386,15 +392,88 @@ function renderOverview() {
   }
   // 自動摘要：依卡片順序取前三項資料足夠且有變化者
   const picks = cr ? rows.filter((r) => !r.low && r.c.diff != null && fmtDiff(r.m, r.c) !== '→ 持平').slice(0, 3) : [];
-  $('summary').replaceChildren(
+  const summary = h('ul', { id: 'summary' },
     ...(picks.length
-      ? picks.map(({ m, cur, prev, c }) => h('li', {}, `${m.label}：本期 ${fmt(m, pval(m, cur))}，前期 ${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}。`))
-      : [h('li', {}, cr ? '沒有資料足夠且有變化的指標。' : '目前未設定比較期間。')]),
-  );
+      ? picks.map(({ m, cur, prev, c }) => h('li', {}, `${m.label}：本期 ${fmt(m, pval(m, cur))}，${cmpName().slice(1)} ${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}。`))
+      : [h('li', {}, cr ? '沒有資料足夠且有變化的指標。' : '目前未設定比較期間。')]));
+  $('dash').replaceChildren(...dashTiles(s, e, cr), h('section', { class: 'tile' }, h('h3', {}, '重點變化'), summary));
   const m = METRICS.get(st.metric);
   $('tMetric').value = st.metric ?? '';
   $('trend').replaceChildren(...(m ? metricBody(m) : []));
   $('heat').replaceChildren(...(m ? heatBlock(m) : []));
+}
+
+const cmpName = () => ({ prev: '較前期', year: '較去年同期', custom: '較比較期' })[st.cmp] ?? '';
+
+// 卡片內的走勢小圖：期間長於 45 天時取週平均。純裝飾，數值已在卡片文字中
+function spark(ser, s, e) {
+  const b = S.buckets(ser, s, e, e - s > 45 ? 'week' : 'day').map((x) => x.v);
+  const vals = b.filter((v) => v != null);
+  if (vals.length < 2) {
+    return null;
+  }
+  const W = 200, H = 36, lo = Math.min(...vals), hi = Math.max(...vals);
+  let d = '';
+  b.forEach((v, i) => {
+    if (v != null) {
+      d += `${i && b[i - 1] != null ? 'L' : 'M'}${((i / (b.length - 1)) * W).toFixed(1)} ${(H - 3 - ((v - lo) / (hi - lo || 1)) * (H - 6)).toFixed(1)}`;
+    }
+  });
+  const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
+  svg.append(sv('path', { d }));
+  return svg;
+}
+
+// 達標率長條：文字已寫出比例，長條只輔助
+const meter = (label, [a, b]) => {
+  const bar = h('span');
+  bar.style.width = b ? `${(a / b) * 100}%` : '0';
+  return h('div', { class: 'meter-row' }, h('span', {}, label), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
+};
+
+function dashTiles(s, e, cr) {
+  const out = [];
+  const go = (tab, text) => h('button', { type: 'button', class: 'link', onclick: () => openTab(tab) }, text);
+  if (Object.keys(data.rings).length) {
+    const r = S.ringStats(data.rings, s, e);
+    out.push(h('section', { class: 'tile' }, h('h3', {}, '活動圓圈達標'),
+      h('div', { class: 'big' }, r.all[1] ? `${r.all[0]} 天` : '無完整資料', h('small', {}, r.all[1] ? ` 三圈全達／${r.all[1]} 天` : '')),
+      meter('活動', r.move), meter('運動', r.exercise), meter('站立', r.stand),
+      go('rings', '看活動圓圈 →')));
+  }
+  if (data.workouts.length) {
+    const inR = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b);
+    const a = S.workoutStats(inR(s, e)), p = cr ? S.workoutStats(inR(cr[0], cr[1])) : null;
+    out.push(h('section', { class: 'tile' }, h('h3', {}, '運動'),
+      h('div', { class: 'big' }, `${a.count} 次`, h('small', {}, p ? ` ${cmpName()} ${p.count} 次` : '')),
+      h('dl', { class: 'kv' },
+        h('dt', {}, '總時間'), h('dd', {}, dur(a.dur)),
+        h('dt', {}, '總距離'), h('dd', {}, `${nf(1).format(a.km)} km`),
+        h('dt', {}, '活動熱量'), h('dd', {}, `${nf(0).format(a.kcal)} kcal`),
+        h('dt', {}, '每週'), h('dd', {}, `${nf(1).format(a.count / ((e - s + 1) / 7))} 次`)),
+      go('workouts', '看運動 →')));
+  }
+  const sm = METRICS.get('sleep');
+  const nights = [];
+  for (let d = s; d <= e; d++) {
+    const x = series(sm).get(d);
+    if (x) {
+      nights.push(x);
+    }
+  }
+  if (nights.length) {
+    const avg = (f) => nights.reduce((t, x) => t + f(x), 0) / nights.length;
+    const asleep = avg((x) => x.asleep);
+    out.push(h('section', { class: 'tile' }, h('h3', {}, '睡眠作息'),
+      h('div', { class: 'big' }, `${clock(avg((x) => fromNoon(x.start, x.off)))} → ${clock(avg((x) => fromNoon(x.end, x.off)))}`, h('small', {}, ' 平均入睡→醒來')),
+      h('dl', { class: 'kv' },
+        h('dt', {}, '平均實睡'), h('dd', {}, dur(asleep)),
+        h('dt', {}, '深睡'), h('dd', {}, asleep ? `${((avg((x) => x.deep) / asleep) * 100).toFixed(0)}%` : '—'),
+        h('dt', {}, 'REM'), h('dd', {}, asleep ? `${((avg((x) => x.rem) / asleep) * 100).toFixed(0)}%` : '—'),
+        h('dt', {}, '有紀錄'), h('dd', {}, `${nights.length}／${e - s + 1} 晚`)),
+      go('sleep', '看睡眠 →')));
+  }
+  return out;
 }
 
 // ---------- 指標區塊（總覽趨勢與各頁籤共用） ----------
@@ -1125,6 +1204,7 @@ $('tMetric').onchange = () => {
 };
 $('tGran').onchange = () => {
   st.gran = $('tGran').value;
+  st.granAuto = false;
   render();
 };
 $('dayClose').onclick = () => $('dayDlg').close();

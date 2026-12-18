@@ -99,14 +99,13 @@
 
     <div id="panel" role="tabpanel" hidden></div>
     <div id="overview" role="tabpanel">
-    <h3>期間比較</h3>
-    <div class="scroll"><table id="cmpTable" class="data"></table></div>
-
-    <h3>指標</h3>
+    <h3 class="sr-only">指標</h3>
     <div id="cards" class="cards"></div>
-
-    <h3>變化摘要</h3>
-    <ul id="summary"></ul>
+    <div id="dash" class="dash"></div>
+    <details class="cmp-details">
+      <summary>期間比較明細表</summary>
+      <div class="scroll"><table id="cmpTable" class="data"></table></div>
+    </details>
 
     <section id="detail" aria-labelledby="detailTitle">
       <h3 id="detailTitle">趨勢與明細</h3>

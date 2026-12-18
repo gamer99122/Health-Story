@@ -123,6 +123,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .tile ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .kv dt { color: var(--ink2); } .kv dd { margin: 0; text-align: right; }
+.sleepbar { width: 100%; height: auto; }
+.sleepbar .track { fill: var(--line); }
+.sleepbar .span { fill: var(--s1); transform-box: fill-box; transform-origin: left; animation: grow-x .7s cubic-bezier(.3,.7,.4,1) .2s both; }
+.sleepbar .axis { fill: var(--ink2); font-size: 15px; }
 .meter-row { display: grid; grid-template-columns: 3em 1fr 3em; gap: 8px; align-items: center; font-size: .9rem; }
 .meter-row .num { text-align: right; font-variant-numeric: tabular-nums; }
 .meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }

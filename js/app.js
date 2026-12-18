@@ -113,6 +113,30 @@ function show(id) {
   }
   $('bar').hidden = id !== 'report';
 }
+// ---------- 本機保存（瀏覽器 IndexedDB，只存分析後的統計結果，不存 ZIP、不上傳） ----------
+const SAVE_V = 1; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
+function store(mode, fn) {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open('health-report', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('kv', mode), req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => {
+        db.close();
+        ok(req.result);
+      };
+      tx.onerror = tx.onabort = () => {
+        db.close();
+        no(tx.error);
+      };
+    };
+  });
+}
+const saveLast = (rec) => store('readwrite', (s) => s.put(rec, 'last'));
+const loadLast = () => store('readonly', (s) => s.get('last'));
+const forgetLast = () => store('readwrite', (s) => s.delete('last')).catch(() => {});
+
 function stopWorker() {
   if (worker) {
     worker.terminate();
@@ -142,6 +166,7 @@ function start(f, keepSettings = false) {
   stopWorker();
   data = null;
   clearReport();
+  forgetLast(); // 換檔中途重新整理或失敗時，不得再出現前一份資料
   file = f;
   if (!keepSettings) {
     Object.assign(st, structuredClone(DEFAULTS));
@@ -179,6 +204,7 @@ function start(f, keepSettings = false) {
       initReport();
       show('report');
       say('匯入完成，已顯示總覽');
+      saveLast({ v: SAVE_V, tz: st.tz, result: data }).catch(() => say('匯入完成；瀏覽器空間不足，這次結果無法保存，重新整理後需重新選檔'));
     } else {
       fail(m.message);
     }
@@ -200,6 +226,7 @@ function clearAll(msg) {
   stopWorker();
   data = null;
   file = null;
+  forgetLast();
   $('file').value = '';
   clearReport();
   show('home');
@@ -434,6 +461,18 @@ const meter = (label, [a, b]) => {
   return h('div', { class: 'meter-row' }, h('span', {}, label), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
 };
 
+// 一晚的時間軸（18:00 到隔天 12:00），標出平均入睡到起床的區段；bed、wake 為「從中午起算的分鐘」
+function sleepBar(bed, wake) {
+  const W = 300, H = 50, x = (v) => ((v - 360) / 1080) * W; // 360 = 18:00，1440 = 隔天 12:00
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'sleepbar', role: 'img', 'aria-label': `通常 ${clock(bed)} 睡、${clock(wake)} 起床` });
+  svg.append(sv('rect', { class: 'track', x: 0, y: 12, width: W, height: 14, rx: 7 }));
+  svg.append(sv('rect', { class: 'span', x: x(bed), y: 12, width: Math.max(4, x(wake) - x(bed)), height: 14, rx: 7 }));
+  for (const [v, t] of [[360, '18:00'], [720, '00:00'], [1080, '06:00'], [1440, '12:00']]) {
+    svg.append(sv('text', { class: 'axis', x: x(v), y: H - 4, 'text-anchor': v === 360 ? 'start' : v === 1440 ? 'end' : 'middle' }, t));
+  }
+  return svg;
+}
+
 function dashTiles(s, e, cr) {
   const out = [];
   const go = (tab, text) => h('button', { type: 'button', class: 'link', onclick: () => openTab(tab) }, text);
@@ -467,12 +506,15 @@ function dashTiles(s, e, cr) {
   if (nights.length) {
     const avg = (f) => nights.reduce((t, x) => t + f(x), 0) / nights.length;
     const asleep = avg((x) => x.asleep);
+    const bed = avg((x) => fromNoon(x.start, x.off)), wake = avg((x) => fromNoon(x.end, x.off));
     out.push(h('section', { class: 'tile' }, h('h3', {}, '睡眠作息'),
-      h('div', { class: 'big' }, `${clock(avg((x) => fromNoon(x.start, x.off)))} → ${clock(avg((x) => fromNoon(x.end, x.off)))}`, h('small', {}, ' 平均入睡→醒來')),
+      h('div', { class: 'big' }, `一晚約 ${dur(asleep)}`),
+      sleepBar(bed, wake),
       h('dl', { class: 'kv' },
-        h('dt', {}, '平均實睡'), h('dd', {}, dur(asleep)),
-        h('dt', {}, '深睡'), h('dd', {}, asleep ? `${((avg((x) => x.deep) / asleep) * 100).toFixed(0)}%` : '—'),
-        h('dt', {}, 'REM'), h('dd', {}, asleep ? `${((avg((x) => x.rem) / asleep) * 100).toFixed(0)}%` : '—'),
+        h('dt', {}, '通常幾點睡'), h('dd', {}, clock(bed)),
+        h('dt', {}, '通常幾點起床'), h('dd', {}, clock(wake)),
+        h('dt', { class: 'pro' }, '深睡'), h('dd', { class: 'pro' }, asleep ? `${((avg((x) => x.deep) / asleep) * 100).toFixed(0)}%` : '—'),
+        h('dt', { class: 'pro' }, 'REM'), h('dd', { class: 'pro' }, asleep ? `${((avg((x) => x.rem) / asleep) * 100).toFixed(0)}%` : '—'),
         h('dt', {}, '有紀錄'), h('dd', {}, `${nights.length}／${e - s + 1} 晚`)),
       go('sleep', '看睡眠 →')));
   }
@@ -1263,6 +1305,12 @@ function runScan() {
   $('dayDate').value = S.dayStr(d);
   $('dayError').hidden = true;
   $('dayBody').replaceChildren();
+  if (!file) {
+    // 從保存載入的報表沒有原始 ZIP，單日明細必須重讀主檔
+    $('dayError').textContent = '單日明細需要讀取原始 ZIP：請按上方「換檔」重新選擇同一份檔案。';
+    $('dayError').hidden = false;
+    return;
+  }
   $('dayProg').hidden = false;
   $('dayBar').removeAttribute('value');
   $('dayProgText').textContent = '';
@@ -1432,10 +1480,13 @@ $('file').onchange = () => {
 $('cancelBtn').onclick = () => clearAll('已取消匯入');
 $('clearBtn').onclick = () => clearAll('已清除報表。共用電腦請關閉此分頁。');
 $('tz').onchange = () => {
-  st.tz = $('tz').value;
-  if (file) {
-    start(file, true); // 時區影響分日，需重掃主檔
+  if (!file) {
+    $('tz').value = st.tz;
+    say('切換報表時區需要原始 ZIP：請按「換檔」重新選擇同一份檔案');
+    return;
   }
+  st.tz = $('tz').value;
+  start(file, true); // 時區影響分日，需重掃主檔
 };
 const drop = $('drop');
 drop.addEventListener('dragover', (e) => {
@@ -1519,3 +1570,19 @@ $('dayNext').onclick = () => {
   dayState.d++;
   runScan();
 };
+
+// 開啟網站時載入上次保存的分析結果；使用者若已開始選檔則不覆蓋
+loadLast().then((rec) => {
+  if (!rec || data || worker) {
+    return;
+  }
+  if (rec.v !== SAVE_V) {
+    forgetLast();
+    return;
+  }
+  data = rec.result;
+  st.tz = $('tz').value = rec.tz;
+  initReport();
+  show('report');
+  say('已載入上次的分析結果；按「清除」可刪除保存的資料');
+}).catch(() => {});

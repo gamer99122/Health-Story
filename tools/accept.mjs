@@ -229,14 +229,23 @@ try {
   const cleared = await tab.eval(`${homeShown} && document.getElementById('cmpTable').childElementCount === 0 && document.getElementById('panel').childElementCount === 0`);
   ok('清除後無殘留', cleared);
 
-  // 5. 重整：回首頁、無資料
+  // 5. 重整：自動載入保存的結果；清除後再重整則回首頁、無資料
   await tab.setFile(fileA);
   await tab.waitFor(reportShown, 30000);
-  await send('Page.reload', {}, tab.sessionId);
   await sleep(1000);
-  await tab.waitFor(`document.readyState === 'complete' && !!document.getElementById('file')`, 15000);
-  const afterReload = await tab.eval(`${homeShown} && document.getElementById('report').hidden && document.getElementById('cmpTable').childElementCount === 0`);
-  ok('重新整理後需重新選檔', afterReload);
+  const reload = async () => {
+    await send('Page.reload', {}, tab.sessionId);
+    await sleep(1000);
+    await tab.waitFor(`document.readyState === 'complete' && !!document.getElementById('file')`, 15000);
+    await sleep(1500);
+  };
+  await reload();
+  const restored = await tab.eval(`${reportShown} ? (${firstRow}) : ''`);
+  await tab.eval(`document.getElementById('clearBtn').click()`);
+  await sleep(500);
+  await reload();
+  const afterClear = await tab.eval(`${homeShown} && document.getElementById('report').hidden && document.getElementById('cmpTable').childElementCount === 0`);
+  ok('重新整理自動載入保存結果，清除後不再出現', restored.startsWith('1,111') && afterClear, { restored, afterClear });
 
   // 6. 兩分頁各開一檔：互不混用
   const tab2 = await openTab();

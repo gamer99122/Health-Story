@@ -36,7 +36,7 @@
       <p>把 ZIP 拖到這裡，或</p>
       <button type="button" id="pickBtn" class="primary">選擇健康 ZIP</button>
       <input type="file" id="file" accept=".zip,application/zip" hidden>
-      <p class="privacy"><strong>檔案只在此裝置分析，關閉或重新整理後需重新選檔。</strong></p>
+      <p class="privacy"><strong>檔案只在此裝置分析；分析結果會保存在這台電腦的瀏覽器，下次開啟直接顯示，按「清除」即刪除。</strong></p>
     </div>
     <p id="homeError" class="error" role="alert" hidden></p>
     <details open>
@@ -50,8 +50,8 @@
     <details>
       <summary>隱私說明</summary>
       <ul>
-        <li>沒有上傳、帳號或資料庫；網頁的安全政策禁止任何網路傳送。</li>
-        <li>不保存任何健康資料；關閉分頁即消失。共用電腦請使用後按「清除」並關閉分頁。</li>
+        <li>沒有上傳、帳號或伺服器資料庫；網頁的安全政策禁止任何網路傳送。</li>
+        <li>分析後的統計結果保存在這台電腦的瀏覽器（IndexedDB），不保存原始 ZIP。共用電腦請使用後按「清除」，保存的資料會一併刪除。</li>
         <li>報表只描述資料，不做診斷、風險評分或治療建議。</li>
       </ul>
     </details>

@@ -293,7 +293,12 @@ export async function* streamEntryText(blob, ent) {
       throw new UserError('實際解壓量超過宣告大小或上限，已停止。');
     }
     crc = crc32(r.value, crc);
-    yield { text: td.decode(r.value, { stream: true }), bytes: n };
+    const text = td.decode(r.value, { stream: true });
+    // 立即釋放解壓緩衝；否則 1 GB 級輸出的 ArrayBuffer 要等 GC 才回收，分頁記憶體會暴增
+    if (r.value.byteOffset === 0 && r.value.byteLength === r.value.buffer.byteLength && r.value.buffer.transfer) {
+      r.value.buffer.transfer(0);
+    }
+    yield { text, bytes: n };
   }
   yield { text: td.decode(), bytes: n };
   if (n !== ent.us || crc !== ent.crc) {
@@ -516,6 +521,19 @@ export function createAggregator(tz = 'record') {
   const workouts = [], rings = {};
   const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, noTz: 0, splitDay: 0, splitNight: 0, correlationChild: 0 };
   let exportT = null, inCorr = 0, curWorkout = null;
+  // 長期保存的字串先複製成獨立字串：V8 子字串會保留整塊解壓緩衝，否則記憶體會隨鍵數暴增
+  const interned = new Map();
+  const intern = (s) => {
+    if (s == null) {
+      return s;
+    }
+    let v = interned.get(s);
+    if (v === undefined) {
+      v = JSON.parse(JSON.stringify(s));
+      interned.set(v, v);
+    }
+    return v;
+  };
 
   function stat(type, src, unit, t) {
     let s = types.get(type);
@@ -578,7 +596,9 @@ export function createAggregator(tz = 'record') {
 
   function record(a) {
     q.records++;
-    const type = a.type;
+    const type = intern(a.type);
+    a.sourceName = intern(a.sourceName);
+    a.unit = intern(a.unit);
     const s = parseTime(a.startDate), e = a.endDate ? parseTime(a.endDate) : s;
     if (!type || !a.startDate) {
       q.missing++;
@@ -682,8 +702,9 @@ export function createAggregator(tz = 'record') {
       q.badTime++;
       return;
     }
+    w.sourceName = intern(w.sourceName);
     stat('Workout', w.sourceName, null, s.t);
-    const type = (w.workoutActivityType ?? '').replace(/^HKWorkoutActivityType/, '') || 'Other';
+    const type = intern((w.workoutActivityType ?? '').replace(/^HKWorkoutActivityType/, '') || 'Other');
     if (isDup('Workout', type, w.sourceName, s.t, e.t)) {
       return;
     }
@@ -743,7 +764,7 @@ export function createAggregator(tz = 'record') {
         }
         const a = parseAttrs(body), s = parseTime(a.startDate);
         if (s && a.type) {
-          stat(a.type, a.sourceName, null, s.t);
+          stat(intern(a.type), intern(a.sourceName), null, s.t);
         }
       } else if (name === 'ExportDate') {
         exportT = parseTime(parseAttrs(body).value);
@@ -977,10 +998,15 @@ async function streamMain(blob, main, agg, onProgress) {
       }
     },
   );
-  let next = 0;
+  let next = 0, lastYield = Date.now();
   onProgress({ phase: 'xml', bytes: 0, total: main.us, records: 0 });
   for await (const c of streamEntryText(blob, main)) {
     scanner.feed(c.text);
+    // 定期讓出事件迴圈：否則瀏覽器的 worker.terminate() 要等約 2 秒才強制中止
+    if (Date.now() - lastYield > 50) {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = Date.now();
+    }
     if (c.bytes >= next) {
       next = c.bytes + main.us / 200;
       onProgress({ phase: 'xml', bytes: c.bytes, total: main.us, records: agg.records() });

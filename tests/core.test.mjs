@@ -1,7 +1,7 @@
 // 執行：node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, scanDay, createScanner, parseAttrs, UserError } from '../js/core.js';
+import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
 import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
@@ -162,6 +162,40 @@ test('拒絕：非 ZIP、缺主檔、多主檔、路徑穿越、XML 中斷、非
   bad.push(new Blob([z]));
   for (const b of bad) {
     await assert.rejects(analyze(b), UserError);
+  }
+});
+
+test('超限與不信任檔頭：宣告大小造假、加密、項目數、ZIP 大小', async () => {
+  const fresh = () => buildZip([['a/export.xml', xmlDoc(rec('StepCount', 'X', '2026-06-01 08:00:00 +0800', '2026-06-01 08:00:00 +0800', 1))]]);
+  const cd = (z) => z.indexOf(Buffer.from([0x50, 0x4b, 1, 2]));
+  const eocd = (z) => z.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+  // 中央目錄宣告的解壓大小比實際小：實際解壓量超過宣告即停止
+  const lie = fresh();
+  lie.writeUInt32LE(lie.readUInt32LE(cd(lie) + 24) - 10, cd(lie) + 24);
+  await assert.rejects(analyze(new Blob([lie])), /實際解壓量超過/);
+  // 加密旗標
+  const enc = fresh();
+  enc[cd(enc) + 8] |= 1;
+  await assert.rejects(analyze(new Blob([enc])), /加密/);
+  // 項目數超過 20,000
+  const many = fresh();
+  many.writeUInt16LE(20001, eocd(many) + 10);
+  await assert.rejects(analyze(new Blob([many])), /項目超過/);
+  // ZIP 大小上限（暫時調低上限以免產生 500 MiB 檔）
+  const saved = LIMITS.zip;
+  LIMITS.zip = 100;
+  try {
+    await assert.rejects(analyze(new Blob([fresh()])), /大小超過/);
+  } finally {
+    LIMITS.zip = saved;
+  }
+  // 主檔解壓上限（同樣暫時調低）
+  const savedXml = LIMITS.xml;
+  LIMITS.xml = 100;
+  try {
+    await assert.rejects(analyze(new Blob([fresh()])), /GiB 上限/);
+  } finally {
+    LIMITS.xml = savedXml;
   }
 });
 

@@ -1,4 +1,4 @@
-# Apple 健康報表（第一、二階段）
+# Apple 健康報表（第一至三階段）
 
 這是一個靜態網站。使用者選擇 iPhone「健康」App 輸出的原始 ZIP 後，所有解析都在瀏覽器本機完成，沒有上傳、帳號或資料庫。網頁的 CSP 設定為 `connect-src 'none'`，禁止任何網路傳送。
 
@@ -51,8 +51,21 @@
   - 原始紀錄依時間排序，每頁 50 筆。量測型另畫當日曲線，睡眠另畫夜間時間軸。
 - 「所有指標」頁籤可搜尋；未知類型可開啟最後一日的原始明細。資料品質報告移到此頁。
 
-**尚未完成（第三階段）**
-- Edge 實測、瀏覽器處理大檔的耗時與記憶體峰值、IIS 實機部署、以真實 ZIP 驗收。
+## 第三階段範圍
+
+- 驗收結果、測試環境與重現方式見 [ACCEPTANCE.md](ACCEPTANCE.md)。
+- `tools/accept.mjs`：以無頭 Edge／Chrome 自動驗收。項目包括：
+  - 大檔匯入時間與記憶體峰值、單日查詢。
+  - 取消、換檔、清除、重整、兩分頁。
+  - 損毀檔、來源含 HTML、網路請求檢查。
+- `deploy.ps1`：只複製網站本體（`index.html`、`css/`、`js/`、`web.config`）到部署目錄。
+- 降低分頁記憶體：解壓緩衝用完立即釋放；長期保存的字串複製成獨立字串。
+- 取消即時生效：解析時每 50 ms 讓出事件迴圈，讓 `worker.terminate()` 不必等 2 秒的強制中止。
+
+**尚未驗證**
+- 以真實 ZIP 驗收（需持有人在本機執行）。
+- 正式 IIS 站台。
+- 16 GB 記憶體的電腦與手機瀏覽器。
 
 ## 本機啟動（Windows）
 
@@ -66,14 +79,31 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080
 
 ## IIS 部署
 
-1. 將 `index.html`、`css/`、`js/` 與 `web.config` 複製到站台目錄。`tests/`、`tools/` 不需部署；即使誤放，`web.config` 也已將其隱藏。
-2. 站台需綁定 HTTPS。
-3. `web.config` 已設定以下項目：
-   - `.js` 的 MIME 類型
-   - CSP
-   - `nosniff`
-   - `no-referrer`
-4. 不需 ASP.NET，也不需任何伺服器端程式。
+1. 確認 IIS 已啟用「靜態內容」功能（Windows 功能 → Internet Information Services → World Wide Web 服務 → 一般 HTTP 功能 → 靜態內容）。
+2. 以系統管理員身分在專案資料夾執行下面這行，只複製網站本體，不會帶到 ZIP、tests、tools：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\inetpub\apple-health
+   ```
+3. 在「IIS 管理員」新增網站：
+   - 實體路徑：`C:\inetpub\apple-health`
+   - 繫結：HTTPS，並選擇伺服器憑證
+   - 也可以用命令列建立：
+     ```powershell
+     & "$env:windir\System32\inetsrv\appcmd.exe" add site /name:AppleHealth /physicalPath:C:\inetpub\apple-health /bindings:https/*:443:你的主機名稱
+     ```
+     HTTPS 憑證仍需在 IIS 管理員的繫結中指定。
+4. `web.config` 已設定 `.js` 的 MIME 類型、CSP、`nosniff`、`no-referrer`，並隱藏 `tests`、`tools`。
+5. 不需 ASP.NET 或任何伺服器端程式；網站沒有上傳端點。
+6. 更新版本時重跑步驟 2 即可。
+
+**部署前先在本機以 IIS Express 驗證**（不改動系統設定）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\temp\site
+& "C:\Program Files\IIS Express\iisexpress.exe" /path:C:\temp\site /port:8792 /systray:false
+```
+
+然後開啟 http://localhost:8792/ 。
 
 ## 測試
 
@@ -83,15 +113,23 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080
 node --test tests/core.test.mjs                    # 規格 §8 的案例（含體脂百分點、跑步配速）、單日重掃與安全拒絕案例
 node tools/synth.mjs C:\temp\synthetic.zip 1200    # 產生約 1.2 GB XML 的合成 ZIP（全為虛構資料）
 node tools/bench.mjs C:\temp\synthetic.zip         # 用同一套解析程式碼量測耗時與記憶體峰值
+node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 瀏覽器驗收（需先啟動網站，見 ACCEPTANCE.md）
+```
+
+**用你的真實 ZIP 驗收**（只輸出筆數、耗時、記憶體與通過與否，不輸出健康內容）：
+
+```powershell
+node tools/bench.mjs 書き出したデータ.zip
+node tools/accept.mjs edge http://localhost:8792/ E:\Code\健康數據\書き出したデータ.zip
 ```
 
 **實測結果**
 - Node v24.16.0，Windows 11：
   - 合成資料：XML 1,258,296,133 bytes，418 萬筆紀錄，其中 381 萬筆走累計型彙總（以每分鐘熱量為大宗），日期刻意打亂。
-  - 結果（第二階段程式）：耗時 23.6 秒，RSS 峰值 366 MB。
-- Chrome 159：
-  - 合成資料：頁內產生的 deflate＋data descriptor ZIP，XML 20 MB。
-  - 結果：匯入 0.53 秒。匯入期間網路請求只有 worker.js。
+  - 結果：耗時 28.3 秒，RSS 峰值 367 MB。
+- Edge 159／Chrome 159（同一份合成檔）：
+  - 總覽約 21 秒呈現，分頁記憶體峰值 703–796 MB，取消在 250 ms 內停止。
+  - 詳見 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## 套件與授權
 
@@ -103,10 +141,7 @@ node tools/bench.mjs C:\temp\synthetic.zip         # 用同一套解析程式碼
 - 每日擇一來源的做法，可能漏算交替配戴的情形，或保留同一來源內的重疊紀錄。結果可能與 Apple「健康」App 不同。
 - 缺時區的紀錄暫以 +08:00 分日，並列入品質報告。
 - 需要支援 `DecompressionStream('deflate-raw')` 的 Edge／Chrome（約 103 版以上）。
-- 尚未量測的項目：
-  - Edge 的實際表現。
-  - 瀏覽器處理 1 GB 等級檔案的耗時與記憶體峰值。
-  - IIS 實機部署。
+- 1.26 GB 樣本的分頁記憶體峰值為 703–796 MB。主檔明顯更大時可能超過 1 GB，或在記憶體較小的電腦上失敗；失敗時會顯示原因，不會顯示部分結果。
 - 跨日分攤的重複紀錄，在品質報告中會依分攤段數重複計數。
 - 百分比換算依數值判斷：≤ 1 視為小數並乘以 100。若某來源以百分數寫入 1% 以下的值，會被誤判。
 - Apple 匯出檔目前沒有 HRV RMSSD 類型；若出現，會列為未知類型。

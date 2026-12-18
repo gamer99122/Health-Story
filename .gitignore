@@ -1,0 +1,6 @@
+# 真實健康資料與合成大檔一律不進版控（規格 §7.4）
+*.zip
+apple_health_export/
+*.xml
+!web.config
+node_modules/

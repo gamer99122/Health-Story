@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Apple 健康報表</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="top">
+  <h1>Apple 健康報表</h1>
+  <div id="bar" class="bar" hidden>
+    <span id="barInfo"></span>
+    <label>報表時區
+      <select id="tz">
+        <option value="record">依紀錄所附時區</option>
+        <option value="taipei">固定 Asia/Taipei</option>
+      </select>
+    </label>
+    <button type="button" id="changeBtn">換檔</button>
+    <button type="button" id="clearBtn">清除</button>
+  </div>
+</header>
+<p id="live" class="sr-only" aria-live="polite"></p>
+
+<main id="main">
+  <!-- 首頁 -->
+  <section id="home" aria-labelledby="homeTitle">
+    <h2 id="homeTitle">選擇從 iPhone 輸出的健康 ZIP</h2>
+    <div id="drop" class="drop">
+      <p>把 ZIP 拖到這裡，或</p>
+      <button type="button" id="pickBtn" class="primary">選擇健康 ZIP</button>
+      <input type="file" id="file" accept=".zip,application/zip" hidden>
+      <p class="privacy"><strong>檔案只在此裝置分析，關閉或重新整理後需重新選檔。</strong></p>
+    </div>
+    <p id="homeError" class="error" role="alert" hidden></p>
+    <details open>
+      <summary>如何取得 ZIP</summary>
+      <ol>
+        <li>在 iPhone 開啟「健康」App → 摘要 → 點右上角個人頭像。</li>
+        <li>點「輸出所有健康資料」，等待完成後把 ZIP 儲存到電腦拿得到的位置（AirDrop、iCloud 雲碟等）。</li>
+        <li>直接選擇該 ZIP，不必解壓或改檔名。每次分析一份；要更新資料請重新輸出。</li>
+      </ol>
+    </details>
+    <details>
+      <summary>隱私說明</summary>
+      <ul>
+        <li>沒有上傳、帳號或資料庫；網頁的安全政策禁止任何網路傳送。</li>
+        <li>不保存任何健康資料；關閉分頁即消失。共用電腦請使用後按「清除」並關閉分頁。</li>
+        <li>報表只描述資料，不做診斷、風險評分或治療建議。</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- 匯入中 -->
+  <section id="importing" aria-labelledby="impTitle" hidden>
+    <h2 id="impTitle">匯入中</h2>
+    <ol class="steps" id="steps">
+      <li data-step="zip">檢查壓縮檔</li>
+      <li data-step="xml">讀取主檔</li>
+      <li data-step="agg">整理統計</li>
+      <li data-step="done">完成</li>
+    </ol>
+    <progress id="prog" max="100"></progress>
+    <p id="progText"></p>
+    <button type="button" id="cancelBtn">取消並回首頁</button>
+  </section>
+
+  <!-- 報表 -->
+  <section id="report" aria-labelledby="repTitle" hidden>
+    <h2 id="repTitle" class="sr-only">總覽</h2>
+    <div class="period" role="group" aria-label="期間">
+      <div class="quick" id="quick"></div>
+      <label>起 <input type="date" id="pStart"></label>
+      <label>迄 <input type="date" id="pEnd"></label>
+      <label>比較
+        <select id="cmp">
+          <option value="prev">前一段等長期間</option>
+          <option value="year">去年同期</option>
+          <option value="custom">自訂起日</option>
+          <option value="off">不比較</option>
+        </select>
+      </label>
+      <label id="cmpCustomWrap" hidden>比較起日 <input type="date" id="cmpStart"></label>
+    </div>
+    <div id="notes"></div>
+
+    <h3>期間比較</h3>
+    <div class="scroll"><table id="cmpTable" class="data"></table></div>
+
+    <h3>指標</h3>
+    <div id="cards" class="cards"></div>
+
+    <h3>變化摘要</h3>
+    <ul id="summary"></ul>
+
+    <section id="detail" aria-labelledby="detailTitle">
+      <h3 id="detailTitle">趨勢與明細</h3>
+      <div class="controls">
+        <label>指標 <select id="tMetric"></select></label>
+        <label>粒度
+          <select id="tGran">
+            <option value="day">日</option>
+            <option value="week">週（週一起）</option>
+            <option value="month">月</option>
+          </select>
+        </label>
+        <label>來源 <select id="tSrc"></select></label>
+      </div>
+      <figure class="chart">
+        <div id="chart" class="chartbox"></div>
+        <figcaption id="chartCap"></figcaption>
+      </figure>
+      <p id="formula" class="muted"></p>
+      <details>
+        <summary>資料表（每日採用來源與排除筆數）</summary>
+        <div class="scroll"><table id="dayTable" class="data"></table></div>
+      </details>
+    </section>
+
+    <h3>資料品質</h3>
+    <div class="scroll"><table id="quality" class="data"></table></div>
+
+    <details>
+      <summary>所有指標</summary>
+      <label>搜尋 <input type="search" id="typeSearch" placeholder="中文名稱、type、來源、單位"></label>
+      <div class="scroll"><table id="types" class="data"></table></div>
+    </details>
+  </section>
+</main>
+<footer class="foot muted">本工具描述資料，不做診斷或因果推論；計算規則可能與 Apple「健康」App 顯示不同。</footer>
+</body>
+</html>

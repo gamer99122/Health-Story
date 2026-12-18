@@ -142,5 +142,24 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
   .quick button { padding: 4px 8px; }
 }
 @media (pointer: coarse) { button, select, input { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 進場動畫：每次重繪（換期間、換頁籤）播放一次；只做描線、長出、淡入，不改變數值呈現 */
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
+.chartbox .cur, .chartbox .ma, .spark path { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3,.7,.4,1) both; }
+.chartbox .ma { animation-delay: .25s; }
+.chartbox .prev, .chartbox .dot { animation: fade .6s ease-out .3s both; }
+.card, .tile { animation: fade-up .4s ease-out both; }
+.cards > :nth-child(2), .dash > :nth-child(2) { animation-delay: 40ms; }
+.cards > :nth-child(3), .dash > :nth-child(3) { animation-delay: 80ms; }
+.cards > :nth-child(4), .dash > :nth-child(4) { animation-delay: 120ms; }
+.cards > :nth-child(5) { animation-delay: 160ms; } .cards > :nth-child(6) { animation-delay: 200ms; }
+.cards > :nth-child(7) { animation-delay: 240ms; } .cards > :nth-child(8) { animation-delay: 280ms; }
+.meter span { transform-origin: left; animation: grow-x .7s cubic-bezier(.3,.7,.4,1) .2s both; }
+.chartbox g > rect[class^="st-"] { transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.3,.7,.4,1) both; }
+.chartbox .cell { animation: fade .5s ease-out both; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) { .chartbox .prev { stroke: GrayText; } .chartbox .cur, .chartbox .ma { stroke: CanvasText; } }

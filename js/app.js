@@ -420,7 +420,7 @@ function spark(ser, s, e) {
     }
   });
   const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
-  svg.append(sv('path', { d }));
+  svg.append(sv('path', { d, pathLength: 1 }));
   return svg;
 }
 
@@ -731,7 +731,7 @@ function drawChart(box, curB, prevB, ma, m) {
       }
     });
     if (d) {
-      svg.append(sv('path', { class: cls, d }));
+      svg.append(sv('path', { class: cls, d, pathLength: 1 })); // pathLength 供 CSS 描線動畫使用
     }
   };
   if (prevB) {
@@ -1103,7 +1103,7 @@ function dayCurve(rows, m, ws) {
   }
   let dpath = '';
   rows.forEach((r, i) => (dpath += `${i ? 'L' : 'M'}${x(r.start).toFixed(1)} ${y(r.value).toFixed(1)}`));
-  svg.append(sv('path', { class: 'cur', d: dpath }));
+  svg.append(sv('path', { class: 'cur', d: dpath, pathLength: 1 }));
   if (rows.length < 60) {
     for (const r of rows) {
       const c = sv('circle', { class: 'dot', cx: x(r.start), cy: y(r.value), r: 4 });

@@ -129,6 +129,27 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .meter span { display: block; height: 100%; background: var(--s1); border-radius: 4px; }
 .cmp-details { margin-top: 20px; }
 .cmp-details summary { font-weight: 600; }
+/* 簡單模式：收起專業內容（按「顯示專業細節」可展開） */
+.simple .pro { display: none !important; }
+#modeBtn[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
+.lead { font-size: 1.05rem; margin: 4px 0 10px; }
+/* 重點故事 */
+.story-intro { color: var(--ink2); margin: 16px 0 4px; }
+.stories { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; }
+@media (max-width: 800px) { .stories { grid-template-columns: 1fr; } }
+.story { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+  animation: fade-up .4s ease-out both; }
+.story h3 { margin: 0; font-size: 1rem; color: var(--ink2); }
+.story-text { margin: 0; font-size: 1.12rem; line-height: 1.75; }
+.story .link { align-self: flex-start; margin-top: auto; }
+.story .spark { height: 60px; }
+.story-chart svg { min-width: 0 !important; }
+.bars .bar { fill: var(--s1); opacity: .55; transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.3,.7,.4,1) both; }
+.bars .bar.hi { opacity: 1; }
+.bars .val { fill: var(--ink); font-weight: 600; }
+.story-chart .axis { font-size: 13px; }
+@media (max-width: 600px) { .chartbox.story-chart svg:not(.fixed) .axis { font-size: 22px; } }
+.story-meters { display: flex; flex-direction: column; gap: 6px; }
 .top { border-bottom: 1px solid var(--line); max-width: none; padding: 4px max(16px, calc((100% - 1168px) / 2)); background: var(--surface); }
 h3 { font-size: 1.05rem; }
 details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
@@ -149,7 +170,10 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
 @keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
-.chartbox .cur, .chartbox .ma, .spark path { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3,.7,.4,1) both; }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+/* 小圖用 non-scaling-stroke，與 pathLength 描線衝突（線會畫不完整），改用由左揭開 */
+.spark { animation: reveal .9s cubic-bezier(.3,.7,.4,1) both; }
+.chartbox .cur, .chartbox .ma { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3,.7,.4,1) both; }
 .chartbox .ma { animation-delay: .25s; }
 .chartbox .prev, .chartbox .dot { animation: fade .6s ease-out .3s both; }
 .card, .tile { animation: fade-up .4s ease-out both; }

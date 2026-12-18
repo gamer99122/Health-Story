@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildStories, versus, hm } from '../js/story.js';
+
+const base = { when: '今年', cmp: '去年同期', days: 100 };
+const steps = (v) => `${v} 步`;
+
+test('比較措辭：多、少、差不多、沒有資料', () => {
+  assert.equal(versus(5000, 4000, '去年同期', steps), '比去年同期多 1000 步');
+  assert.equal(versus(4000, 5000, '去年同期', steps), '比去年同期少 1000 步');
+  assert.equal(versus(5050, 5000, '去年同期', steps), '和去年同期差不多');
+  assert.equal(versus(5000, null, '去年同期', steps), '去年同期沒有資料可比較');
+  assert.equal(versus(5000, 4000, null, steps), '');
+  assert.equal(versus(65, 60, '去年同期', (v) => `${v} 下`, ['高', '低']), '比去年同期高 5 下');
+  assert.equal(hm(476), '7 小時 56 分');
+  assert.equal(hm(45), '45 分');
+});
+
+test('沒有資料的主題整則略過，資料少時加註', () => {
+  assert.deepEqual(buildStories(base), []);
+  const s = buildStories({ ...base, steps: { valid: 30, mean: 4000, prev: null } });
+  assert.equal(s.length, 1);
+  assert.match(s[0].text, /去年同期沒有資料可比較/);
+  assert.match(s[0].text, /只有 30 天有紀錄/);
+});
+
+test('各主題內容', () => {
+  const s = buildStories({
+    ...base,
+    steps: { valid: 90, mean: 4562, prev: 4353, best: { date: '4/16', v: 6872 }, weekday: 4500, weekend: 4510 },
+    sleep: { valid: 90, mean: 476, prev: 479, bed: '22:19', wake: '06:30' },
+    workouts: { count: 55, prev: 56, dur: 2228, topName: '步行', topCount: 30 },
+    rhr: { valid: 90, mean: 61, prev: 60 },
+    weight: { n: 24, first: 66, last: 57.7, firstDate: '1/7', lastDate: '6/24', unit: 'kg' },
+    rings: { all: 20, total: 165 },
+  });
+  const text = Object.fromEntries(s.map((x) => [x.key, x.text]));
+  assert.match(text.steps, /平均每天走 4,562 步，比去年同期多 209 步/);
+  assert.match(text.steps, /週末和平日走得差不多/);
+  assert.match(text.sleep, /22:19 左右睡、06:30 左右起床，一晚大約睡 7 小時 56 分，和去年同期差不多/);
+  assert.match(text.workouts, /最常做的是步行（30 次）/);
+  assert.match(text.rhr, /和去年同期差不多/);
+  assert.match(text.weight, /減少了 8.3 kg/);
+  assert.match(text.rings, /有 20 天三個圓圈都完成/);
+  // 規格紅線：不判斷好壞、不給建議
+  for (const x of s) {
+    assert.doesNotMatch(x.text + x.title, /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意/);
+  }
+});

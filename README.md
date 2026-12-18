@@ -111,6 +111,7 @@ powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\temp\site
 
 ```powershell
 node --test tests/core.test.mjs                    # 規格 §8 的案例（含體脂百分點、跑步配速）、單日重掃與安全拒絕案例
+node --test tests/story.test.mjs                   # 重點故事的白話措辭，以及不出現好壞判斷或建議用語
 node tools/synth.mjs C:\temp\synthetic.zip 1200    # 產生約 1.2 GB XML 的合成 ZIP（全為虛構資料）
 node tools/bench.mjs C:\temp\synthetic.zip         # 用同一套解析程式碼量測耗時與記憶體峰值
 node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 瀏覽器驗收（需先啟動網站，見 ACCEPTANCE.md）

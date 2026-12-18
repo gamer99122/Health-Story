@@ -155,7 +155,8 @@ const ok = (name, pass, detail = {}) => {
   R.results[name] = { pass, ...detail };
   console.log(`${pass ? '✔' : '✖'} ${name} ${JSON.stringify(detail)}`);
 };
-const firstRow = `document.querySelector('#cmpTable tbody tr td')?.textContent ?? ''`;
+// 預設頁籤是「故事」，讀比較表前先切到總覽
+const firstRow = `(document.getElementById('tab-overview')?.click(), document.querySelector('#cmpTable tbody tr td')?.textContent ?? '')`;
 const reportShown = `!document.getElementById('report').hidden`;
 const homeShown = `!document.getElementById('home').hidden`;
 
@@ -185,7 +186,7 @@ try {
   ok('分頁記憶體峰值低於 1 GB', truePeak < 1024, { tabPeakWorkingSetMB: truePeak, sampledTabMB: Math.round(tabPidKB / 1024), sampledAllProcessesMB: Math.round(peak.total / 1024), baselineAllMB: Math.round(base.total / 1024) });
 
   // 1b. 大檔單日查詢：從總覽趨勢資料表點第一個日期，重掃主檔
-  await tab.eval(`(() => { const d = document.querySelector('#trend details:last-of-type'); d.open = true; d.dispatchEvent(new Event('toggle')); })()`);
+  await tab.eval(`(() => { document.getElementById('tab-overview').click(); const d = document.querySelector('#trend details:last-of-type'); d.open = true; d.dispatchEvent(new Event('toggle')); })()`);
   await sleep(300);
   const tq = Date.now();
   await tab.eval(`document.querySelector('#trend details:last-of-type button.link').click()`);

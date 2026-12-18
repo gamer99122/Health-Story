@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStories, versus, hm } from '../js/story.js';
+import { buildStories, versus, hm, PLAIN } from '../js/story.js';
 
 const base = { when: '今年', cmp: '去年同期', days: 100 };
 const steps = (v) => `${v} 步`;
@@ -46,6 +46,23 @@ test('各主題內容', () => {
   assert.match(text.rings, /最多的是 4月（6 天）/);
   // 規格紅線：不判斷好壞、不給建議
   for (const x of s) {
-    assert.doesNotMatch(x.text + x.title, /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意/);
+    assert.doesNotMatch(x.text + x.title, BANNED);
   }
+});
+
+const BANNED = /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
+
+test('白話名稱與說明不含判斷用語', () => {
+  for (const [k, v] of Object.entries(PLAIN)) {
+    assert.ok(v.name && v.about, k);
+    assert.doesNotMatch(v.name + v.about, BANNED, k);
+  }
+});
+
+test('絕對門檻：百分點與溫度偏差', () => {
+  const pp = (v) => `${v} 個百分點`;
+  assert.equal(versus(97.2, 97.0, '去年同期', pp, ['高', '低'], 0.5), '和去年同期差不多');
+  assert.equal(versus(23, 25, '去年同期', pp, ['高', '低'], 0.5), '比去年同期低 2 個百分點');
+  assert.equal(versus(0.3, 0.1, '去年同期', (v) => `${v.toFixed(1)} °C`, ['高', '低'], 0.1), '比去年同期高 0.2 °C');
+  assert.equal(versus(0.15, 0.1, '去年同期', (v) => `${v.toFixed(1)} °C`, ['高', '低'], 0.1), '和去年同期差不多');
 });

@@ -1,7 +1,7 @@
 // 主執行緒：畫面、期間比較、圖表。所有資料以 textContent 呈現，不使用 innerHTML。
 import { CATALOG, workoutName } from './core.js';
 import * as S from './stats.js';
-import { buildStories, versus } from './story.js';
+import { buildStories, versus, PLAIN } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs = {}, ...kids) {
@@ -378,13 +378,14 @@ function renderOverview() {
       );
     })),
   );
-  $('cards').replaceChildren(...rows.map(({ m, ser, cur, c, low }) => {
+  $('cards').replaceChildren(...rows.map(({ m, ser, cur, prev, c, low }) => {
     const fl = m.lowFreq ? S.firstLast(ser, s, e) : null;
     const n = fl ? (fl.n ? `${fl.n} 筆，最近 ${fmtDay(fl.last.d)}` : '本期無量測') : `有資料 ${cur.valid}／${cur.days} 天${hasSrc(m) && m.kind !== 'sleep' && cur.valid ? `，合計 ${fmt(m, cur.total)}` : ''}`;
     return h('button', { type: 'button', class: 'card', 'aria-label': `${m.label}，前往${TABS.find((t) => t[0] === m.tab)[1]}頁籤`, onclick: () => openTab(m.tab, m.key) },
-      h('div', { class: 'k' }, m.label),
+      h('div', { class: 'k' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
       h('div', { class: 'v' }, fmt(m, pval(m, cur))),
-      h('div', { class: 'd' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
+      h('div', { class: 'd pro' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
+      cr ? h('div', { class: 'd simple-only' }, plainVersus(m, pval(m, cur), prev?.valid ? pval(m, prev) : null)) : null,
       spark(ser, s, e),
       h('div', { class: 'n muted' }, n + (low ? '，⚠ 資料不足' : '')),
     );
@@ -556,6 +557,22 @@ function ringsChart(items) {
   return h('div', { class: 'ring-wrap' }, svg, list);
 }
 
+// 活動圓圈的簡單圖：同心圓環＋各時段三圈全完成天數；ctx 供故事句使用
+function ringsSimple(s, e) {
+  const gran = simpleGran(s, e);
+  const r = S.ringStats(data.rings, s, e);
+  const pct = ([a, b]) => (b ? Math.round((a / b) * 100) : 0);
+  const months = S.buckets(new Map(), s, e, gran).map((b) => ({ label: granLbl(b, gran), n: S.ringStats(data.rings, b.from, b.to).all[0] }));
+  const best = months.reduce((a, x) => (x.n > (a?.n ?? 0) ? x : a), null);
+  return {
+    ctx: { all: r.all[0], total: r.all[1], rates: { move: pct(r.move), exercise: pct(r.exercise), stand: pct(r.stand) }, best },
+    chart: h('div', {},
+      ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']]),
+      h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
+      barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數')),
+  };
+}
+
 function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
@@ -629,15 +646,9 @@ function storyPanel() {
     }
   }
   if (Object.keys(data.rings).length) {
-    const r = S.ringStats(data.rings, s, e);
-    const pct = ([a, b]) => (b ? Math.round((a / b) * 100) : 0);
-    const months = S.buckets(new Map(), s, e, gran).map((b) => ({ label: lbl(b), n: S.ringStats(data.rings, b.from, b.to).all[0] }));
-    const best = months.reduce((a, x) => (x.n > (a?.n ?? 0) ? x : a), null);
-    ctx.rings = { all: r.all[0], total: r.all[1], rates: { move: pct(r.move), exercise: pct(r.exercise), stand: pct(r.stand) }, best };
-    charts.rings = h('div', {},
-      ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']]),
-      h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
-      barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'));
+    const rs = ringsSimple(s, e);
+    ctx.rings = rs.ctx;
+    charts.rings = rs.chart;
     links.rings = 'rings';
   }
 
@@ -654,23 +665,59 @@ function storyPanel() {
   ];
 }
 
+// ---------- 白話名稱、比較措辭與簡單圖（簡單模式用） ----------
+const plainOf = (m) => PLAIN[(m.type ?? '').replace(/^HK(Quantity|Category)TypeIdentifier/, '')];
+const plainLabel = (m) => (plainOf(m) ? m.label.replace(m.name, plainOf(m).name) : m.label).replace(/^日均/, '平均每天');
+function plainVersus(m, cur, prev) {
+  const words = ['sum', 'dur', 'event', 'sleep'].includes(m.kind) ? ['多', '少'] : /BodyMass$/.test(m.type ?? '') ? ['重', '輕'] : ['高', '低'];
+  const temp = (m.type ?? '').endsWith('WristTemperature');
+  const f = m.percent ? (x) => `${nf(m.digits).format(x)} 個百分點` : (x) => fmt(m, x);
+  // 百分比型以 0.5 個百分點、手腕溫度偏差以 0.1 °C 判斷「差不多」，其餘用相對 3%
+  return versus(cur, prev, cmpLabel(), f, words, m.percent ? 0.5 : temp ? 0.1 : null);
+}
+const simpleGran = (s, e) => (e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day');
+const granLbl = (b, gran) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));
+
+function simpleChart(m, ser, s, e) {
+  const name = plainLabel(m);
+  if (['sum', 'dur', 'sleep', 'event'].includes(m.kind)) {
+    const gran = simpleGran(s, e), ev = m.kind === 'event';
+    return barChart(S.buckets(ser, s, e, gran).map((b) => {
+      const v = ev ? b.sum : b.n ? b.v : null;
+      return { label: granLbl(b, gran), v, text: v == null ? '' : fmt(m, v) };
+    }), `${name}，各時段${ev ? '次數' : m.kind === 'sleep' ? '每晚平均' : '每天平均'}`);
+  }
+  let pts = [];
+  if (m.lowFreq || e - s <= 31) {
+    for (let d = s; d <= e; d++) {
+      if (ser.get(d)) {
+        pts.push({ d, v: ser.get(d).v });
+      }
+    }
+  } else {
+    pts = S.buckets(ser, s, e, 'week').filter((b) => b.n).map((b) => ({ d: b.from, v: b.v, tip: `${md(b.from)} 那週平均` }));
+  }
+  return pts.length ? pointLine(pts, s, e, (v) => fmt(m, v), `${name}的變化`) : h('p', { class: 'muted' }, `${whenText()}沒有紀錄。`);
+}
+
 // 每個指標區塊開頭的一句白話
 function leadText(m) {
   const { cur, prev } = rowStats(m);
   const v = pval(m, cur);
   if (v == null) {
-    return `${whenText()}沒有${m.name}的紀錄。`;
+    return `${whenText()}沒有${plainOf(m)?.name ?? m.name}的紀錄。`;
   }
-  const words = ['sum', 'dur', 'event', 'sleep'].includes(m.kind) ? ['多', '少'] : ['高', '低'];
-  const vs = versus(v, prev?.valid ? pval(m, prev) : null, cmpLabel(), (x) => fmt(m, x), words);
-  return `${whenText()}${m.label}是 ${fmt(m, v)}${vs ? '，' + vs : ''}。`;
+  const vs = plainVersus(m, v, prev?.valid ? pval(m, prev) : null);
+  return `${whenText()}${plainLabel(m)}是 ${fmt(m, v)}${vs ? '，' + vs : ''}。`;
 }
 
 // ---------- 指標區塊（總覽趨勢與各頁籤共用） ----------
 function metricsPanel(tab) {
   const ms = TABS.find((t) => t[0] === tab)[2].map((k) => METRICS.get(k)).filter(hasData);
   return ms.map((m) => h('section', { class: 'metric', id: 'm-' + m.key, 'aria-labelledby': 'h-' + m.key },
-    h('h3', { id: 'h-' + m.key, tabindex: '-1' }, m.label), h('p', { class: 'lead' }, leadText(m)), ...metricBody(m)));
+    h('h3', { id: 'h-' + m.key, tabindex: '-1' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
+    plainOf(m) ? h('p', { class: 'about simple-only' }, plainOf(m).about) : null,
+    h('p', { class: 'lead' }, leadText(m)), ...metricBody(m)));
 }
 
 function metricBody(m) {
@@ -749,7 +796,8 @@ function metricBody(m) {
   const cap = `${m.label}，本期 ${fmtRange([s, e])}：${fmt(m, pval(m, cur))}（${cur.valid}／${cur.days} 天有資料）` +
     (prev ? `；前期 ${fmtRange(cr)}：${fmt(m, pval(m, prev))}（${prev.valid}／${prev.days} 天）` : '') +
     (cur.max && m.kind !== 'event' ? `；最高 ${fmtDay(cur.max.d)} ${fmt(m, cur.max.v)}。` : '。');
-  out.push(h('figure', { class: 'chart' }, box, h('figcaption', { class: 'pro' }, cap)));
+  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e)));
+  out.push(h('figure', { class: 'chart pro' }, box, h('figcaption', {}, cap)));
   drawChart(box, curB, prevB, ma, m);
   if (m.kind === 'sleep') {
     out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)));
@@ -1018,7 +1066,7 @@ function heatBlock(m) {
     r.addEventListener('click', () => openDay(m, d));
     svg.append(r);
   }
-  out.push(h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'hm hm0' }), '低'), h('span', {}, h('i', { class: 'hm hm4' }), '高（依本期五等分）'), h('span', {}, h('i', { class: 'hm hmx' }), '斜紋＝無紀錄'), h('span', {}, '點格子看單日明細')));
+  out.push(h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'hm hm0' }), '低'), h('span', {}, h('i', { class: 'hm hm4' }), '高', h('span', { class: 'pro' }, '（依本期五等分）')), h('span', {}, h('i', { class: 'hm hmx' }), '斜紋＝沒有紀錄'), h('span', {}, '點格子看單日明細')));
   out.push(h('div', { class: 'chartbox' }, svg));
   if (m.kind !== 'event') {
     const w = S.weekdayStats(ser, st.range[0], st.range[1]);
@@ -1038,8 +1086,14 @@ function ringsPanel() {
   const rows = [['活動（Move）達標', 'move'], ['運動達標', 'exercise'], ['站立小時達標', 'stand'], ['三項同時達標', 'all']].map(([n, k]) => [n, rate(r[k]), ...(p ? [rate(p[k])] : [])]);
   const days = [...Array(e - s + 1).keys()].map((i) => e - i).filter((d) => data.rings[d]);
   const v = (a, g, u) => (a == null ? '—' : `${nf(0).format(a)}／${g > 0 ? nf(0).format(g) : '無目標'} ${u}`);
+  const rs = ringsSimple(s, e);
   return [
-    h('section', { class: 'metric' },
+    h('section', { class: 'metric simple-only' },
+      h('h3', {}, '活動圓圈'),
+      h('p', { class: 'about' }, '活動圈看活動消耗的熱量、運動圈看運動分鐘、站立圈看有幾個小時站起來活動；每天達到自己設定的目標就算完成。'),
+      h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, rings: rs.ctx })[0]?.text ?? `${whenText()}沒有活動圓圈的紀錄。`),
+      rs.chart),
+    h('section', { class: 'metric pro' },
       h('h3', {}, '活動圓圈達標'),
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(p ? [`前期 ${fmtRange(cr)}`] : [])], rows),
       h('p', { class: 'muted' }, '口徑：取 ActivitySummary 的每日實績與當日目標。各項分母只計實績存在且目標為正的日子；三項同時達標率的分母為三項都完整的日子。無目標時活動改用活動時間（若有）。站立小時與「活動」頁籤的站立分鐘分開呈現。日期維持摘要原日期。'),
@@ -1076,8 +1130,28 @@ function workoutsPanel() {
     row('活動熱量', (x) => `${nf(0).format(x.kcal)} kcal`),
     ...(showPace ? [row('平均配速', pace)] : []),
   ];
+  // 簡單模式：一句話＋各類型次數＋各時段次數（不受上方類型篩選影響）
+  const all = data.workouts.filter((w) => w.day >= s && w.day <= e);
+  const byType = {}, perDay = new Map();
+  for (const w of all) {
+    byType[w.type] = (byType[w.type] ?? 0) + 1;
+    perDay.set(w.day, { v: (perDay.get(w.day)?.v ?? 0) + 1 });
+  }
+  const types = Object.keys(byType).sort((x, y) => byType[y] - byType[x]);
+  const prevAll = cr && data.workouts.some((w) => w.day >= cr[0] && w.day <= cr[1]) ? data.workouts.filter((w) => w.day >= cr[0] && w.day <= cr[1]).length : null;
+  const gran = simpleGran(s, e);
+  const simple = h('section', { class: 'metric simple-only' },
+    h('h3', {}, '運動'),
+    h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, workouts: { count: all.length, prev: prevAll, dur: S.workoutStats(all).dur, topName: types[0] && workoutName(types[0]), topCount: byType[types[0]] } })[0]?.text ?? `${whenText()}沒有運動紀錄。`),
+    all.length ? [
+      h('p', { class: 'chart-title' }, '各種運動的次數'),
+      barChart(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], text: `${byType[t]} 次` })), '各種運動的次數'),
+      h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動次數' : gran === 'week' ? '每週運動次數' : '每天運動次數'),
+      barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
+    ] : null);
   return [
-    h('section', { class: 'metric' },
+    simple,
+    h('section', { class: 'metric pro' },
       h('h3', {}, '運動'),
       h('div', { class: 'controls' }, h('label', {}, '類型 ', sel)),
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(b ? [`前期 ${fmtRange(cr)}`] : [])], rows),

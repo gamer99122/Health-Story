@@ -131,6 +131,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .cmp-details summary { font-weight: 600; }
 /* 簡單模式：收起專業內容（按「顯示專業細節」可展開） */
 .simple .pro { display: none !important; }
+body:not(.simple) .simple-only { display: none !important; }
+.metric .story-chart, .metric .ring-wrap { max-width: 720px; }
+.about { color: var(--ink2); margin: 0 0 4px; font-size: .92rem; }
 #modeBtn[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
 .lead { font-size: 1.05rem; margin: 4px 0 10px; }
 /* 重點故事 */

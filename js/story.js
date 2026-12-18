@@ -10,7 +10,8 @@ export function hm(min) {
 }
 
 // 和比較期相比的白話片語；words 例如 ['多', '少']、['高', '低']
-export function versus(cur, prev, cmp, fmtAbs, words = ['多', '少']) {
+// abs：改用絕對差門檻判斷「差不多」（百分比型指標用百分點、接近 0 的溫度偏差等，相對百分比沒有意義）
+export function versus(cur, prev, cmp, fmtAbs, words = ['多', '少'], abs = null) {
   if (!cmp || cur == null) {
     return '';
   }
@@ -18,11 +19,51 @@ export function versus(cur, prev, cmp, fmtAbs, words = ['多', '少']) {
     return `${cmp}沒有資料可比較`;
   }
   const rel = prev ? ((cur - prev) / Math.abs(prev)) * 100 : null;
-  if (cur === prev || (rel != null && Math.abs(rel) < SAME_PCT)) {
+  const same = abs != null ? Math.abs(cur - prev) < abs : rel != null && Math.abs(rel) < SAME_PCT;
+  if (cur === prev || same) {
     return `和${cmp}差不多`;
   }
   return `比${cmp}${cur > prev ? words[0] : words[1]} ${fmtAbs(Math.abs(cur - prev))}`;
 }
+
+// 專業名稱的白話說法與「這是什麼」：只說明量的是什麼，不說高低好壞
+// 鍵為去掉 HKQuantityTypeIdentifier／HKCategoryTypeIdentifier 前綴後的類型名
+export const PLAIN = {
+  HeartRate: { name: '心跳', about: '手錶在一天中不同時間量到的每分鐘心跳次數。' },
+  RestingHeartRate: { name: '安靜時的心跳', about: '坐著或躺著休息一段時間時，每分鐘的心跳次數。' },
+  WalkingHeartRateAverage: { name: '走路時的心跳', about: '走路時每分鐘心跳次數的平均。' },
+  HeartRateRecoveryOneMinute: { name: '運動後一分鐘心跳回落', about: '運動結束後一分鐘內，心跳下降了幾下。' },
+  HeartRateVariabilitySDNN: { name: '心跳間隔變化（HRV）', about: '每一下心跳之間的間隔長短不一，這個數字表示間隔的變化幅度，單位是毫秒。' },
+  AtrialFibrillationBurden: { name: '心房顫動時間比例', about: '手錶估計心房顫動狀態佔整段時間的比例。' },
+  OxygenSaturation: { name: '血氧', about: '血液中帶氧的比例，以百分比表示。' },
+  RespiratoryRate: { name: '呼吸次數', about: '睡覺時每分鐘的呼吸次數。' },
+  VO2Max: { name: '心肺耐力（VO₂ max）', about: '手錶依走路、跑步時的心跳與速度，估算身體每分鐘能使用多少氧氣。' },
+  AppleSleepingBreathingDisturbances: { name: '睡覺時呼吸中斷次數', about: '睡覺時每小時偵測到的呼吸中斷次數。' },
+  AppleSleepingWristTemperature: { name: '睡覺時手腕溫度', about: '睡覺時手腕溫度和你自己平常相比的變化量，不是體溫。' },
+  SixMinuteWalkTestDistance: { name: '六分鐘能走多遠', about: '手機估計你六分鐘內可以走的距離。' },
+  BodyMassIndex: { name: 'BMI', about: '體重（公斤）除以身高（公尺）的平方。' },
+  BodyFatPercentage: { name: '體脂率', about: '體重中脂肪所佔的比例。' },
+  LeanBodyMass: { name: '去掉脂肪的體重', about: '體重扣掉脂肪後的重量。' },
+  WalkingSpeed: { name: '走路速度', about: '平常走路時每小時能走幾公里。' },
+  WalkingStepLength: { name: '步伐長度', about: '走路時每一步跨出的距離。' },
+  WalkingDoubleSupportPercentage: { name: '雙腳同時著地的時間', about: '走路時兩隻腳同時踩在地上的時間，佔整段走路時間的比例。' },
+  WalkingAsymmetryPercentage: { name: '左右腳步伐不一致', about: '走路時左右腳步伐速度不同的步數所佔的比例。' },
+  AppleWalkingSteadiness: { name: '走路穩定度', about: '手機依步伐、平衡估算的走路穩定程度。' },
+  StairAscentSpeed: { name: '上樓速度', about: '爬樓梯時每秒上升幾公尺。' },
+  StairDescentSpeed: { name: '下樓速度', about: '下樓梯時每秒下降幾公尺。' },
+  RunningStrideLength: { name: '跑步步幅', about: '跑步時每一步跨出的距離。' },
+  RunningVerticalOscillation: { name: '跑步上下晃動', about: '跑步時身體每一步上下起伏的高度。' },
+  RunningGroundContactTime: { name: '跑步腳踩地時間', about: '跑步時每一步腳踩在地上的時間。' },
+  RunningPower: { name: '跑步功率', about: '跑步時身體輸出的力量，單位是瓦特。' },
+  BasalEnergyBurned: { name: '靜態消耗熱量', about: '身體不活動時維持運作所消耗的熱量。' },
+  ActiveEnergyBurned: { name: '活動消耗熱量', about: '走路、運動等活動額外消耗的熱量。' },
+  AppleExerciseTime: { name: '運動時間', about: '手錶判定為快走或更激烈活動的分鐘數。' },
+  AppleStandTime: { name: '站著的時間', about: '手錶偵測到你站起來活動的分鐘數。' },
+  EnvironmentalAudioExposure: { name: '周遭聲音大小', about: '手錶量到周遭環境的聲音大小，取每天最大的一次。' },
+  HeadphoneAudioExposure: { name: '耳機音量', about: '戴耳機聽的音量，取每天最大的一次。' },
+  TimeInDaylight: { name: '待在戶外日光下的時間', about: '手錶偵測到你在日光下的分鐘數。' },
+  MindfulSession: { name: '正念練習時間', about: '用正念或呼吸 App 練習的分鐘數。' },
+};
 
 const few = (valid, days) => (valid < days / 2 ? `這段期間只有 ${valid} 天有紀錄。` : '');
 const join = (...parts) => parts.filter(Boolean).join('，');

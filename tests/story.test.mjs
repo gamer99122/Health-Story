@@ -28,7 +28,7 @@ test('各主題內容', () => {
   const s = buildStories({
     ...base,
     steps: { valid: 90, mean: 4562, prev: 4353, best: { date: '4/16', v: 6872 }, weekday: 4500, weekend: 4510 },
-    sleep: { valid: 90, mean: 476, prev: 479, bed: '22:19', wake: '06:30' },
+    sleep: { valid: 90, med: 476, prev: 479, bed: '22:19', wake: '06:30' },
     workouts: { count: 55, prev: 56, dur: 2228, topName: '步行', topCount: 30 },
     rhr: { valid: 90, mean: 61, prev: 60 },
     weight: { n: 24, first: 66, last: 57.7, firstDate: '1/7', lastDate: '6/24', unit: 'kg' },

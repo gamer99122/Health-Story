@@ -87,7 +87,7 @@ export function buildStories(ctx) {
   }
   const sl = ctx.sleep;
   if (sl?.valid) {
-    const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.mean)}`, versus(sl.mean, sl.prev, cmp, hm)) + '。';
+    const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.med)}`, versus(sl.med, sl.prev, cmp, hm)) + '。';
     out.push({ key: 'sleep', title: '睡眠', text: t + few(sl.valid, days) });
   }
   const wo = ctx.workouts;

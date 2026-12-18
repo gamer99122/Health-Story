@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, sleepClock } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -84,6 +84,27 @@ test('睡眠：在床 9h、實睡 7.5h、深睡 1h', async () => {
   assert.equal(n.deep, 60);
   assert.equal(n.unspec, 390);
   assert.equal(n.conflict, false);
+});
+
+test('睡眠入睡／醒來時刻：一般夜晚算對，少數中斷夜不影響中位數', async () => {
+  const W = 'W', c = (m) => `${String(Math.floor(((m + 720) % 1440) / 60)).padStart(2, '0')}:${String(Math.round(m + 720) % 60).padStart(2, '0')}`;
+  const night = (d1, d2, a, b) => sleepRec(W, `2026-06-${d1} ${a}:00 +0800`, `2026-06-${d2} ${b}:00 +0800`, 'AsleepCore');
+  const r = await one([
+    night('01', '02', '23:00', '07:30'),
+    night('02', '03', '23:00', '07:30'),
+    night('03', '04', '23:00', '03:00'), // 手錶半夜沒電
+    night('04', '05', '23:00', '07:30'),
+    night('05', '06', '23:00', '07:30'),
+  ].join('\n'));
+  const s = sleepSeries(r.sleep), d = (x) => parseDay(`2026-06-${x}`);
+  const one1 = sleepClock(s, d('02'), d('02'));
+  assert.equal(c(one1.bed), '23:00');
+  assert.equal(c(one1.wake), '07:30');
+  const all = sleepClock(s, d('02'), d('06'));
+  assert.equal(all.n, 5);
+  assert.equal(c(all.wake), '07:30');
+  assert.equal(median([1, 3, 2, 10]), 2.5);
+  assert.equal(median([]), null);
 });
 
 test('睡眠分期重疊只計一次並標記衝突、跨中午切分', async () => {

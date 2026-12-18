@@ -50,8 +50,11 @@ for (let d = 0; d < 544; d++) {
     lines.push(R('VO2Max', 'Apple Watch', base + 64800, base + 64800, (40 + r() * 2).toFixed(1), 'mL/min·kg'));
   }
   const st = base - 3600 * (1 + r() * 1.5);
-  lines.push(SL(st - 1200, base + 25200, 'InBed'), SL(st, base + 3600, 'AsleepCore'), SL(base + 3600, base + 7200, 'AsleepDeep'), SL(base + 7200, base + 10800, 'AsleepCore'),
-    SL(base + 10800, base + 11700, 'Awake'), SL(base + 11700, base + 14400, 'AsleepREM'), SL(base + 14400, base + 23400, 'AsleepCore'));
+  lines.push(SL(st - 1200, base + 25200, 'InBed'), SL(st, base + 3600, 'AsleepCore'), SL(base + 3600, base + 7200, 'AsleepDeep'), SL(base + 7200, base + 10800, 'AsleepCore'));
+  // 約每 9 晚一次手錶半夜沒電：紀錄停在 03:00，用來檢查中斷夜不會把作息數字拉偏
+  if (d % 9 !== 4) {
+    lines.push(SL(base + 10800, base + 11700, 'Awake'), SL(base + 11700, base + 14400, 'AsleepREM'), SL(base + 14400, base + 23400, 'AsleepCore'));
+  }
   if (d % 3 === 0) {
     lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${d % 2 ? 'Running' : 'Walking'}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,
       `  <WorkoutStatistics type="${Q}DistanceWalkingRunning" sum="${(3 + r() * 3).toFixed(2)}" unit="km"/>`,

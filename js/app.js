@@ -63,7 +63,7 @@ for (const [tab, , types = []] of TABS) {
   for (const type of types) {
     const def = type === 'sleep' ? { name: '睡眠', kind: 'sleep', unit: '', digits: 0 } : CATALOG[type];
     const k = def.kind;
-    const label = k === 'sleep' ? '平均每晚睡眠' : k === 'sum' || k === 'dur' ? '日均' + def.name : k === 'event' ? def.name + '（次數）' : k === 'max' ? def.name + '（每日最高）' : def.name;
+    const label = k === 'sleep' ? '每晚睡眠' : k === 'sum' || k === 'dur' ? '日均' + def.name : k === 'event' ? def.name + '（次數）' : k === 'max' ? def.name + '（每日最高）' : def.name;
     METRICS.set(type, { ...def, key: type, type, tab, label });
   }
 }
@@ -97,7 +97,7 @@ const clock = (minFromNoon) => {
   const m = Math.round(minFromNoon + 720) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
-const fromNoon = (t, off) => ((((t + off) % S.D) + S.D - 43200) % S.D) / 60;
+const fromNoon = S.fromNoon;
 const localTime = (t, off) => new Date((t + off) * 1000).toISOString().slice(5, 19).replace('T', ' ').replace('-', '/');
 
 // ---------- 狀態 ----------
@@ -251,7 +251,9 @@ function series(m) {
 }
 const srcList = (m) => (hasSrc(m) ? S.sources(m.kind === 'sleep' ? data.sleep : data.cum[m.type]) : []);
 const hasData = (m) => series(m).size > 0;
-const pval = (m, p) => (m.kind === 'event' ? (p.valid ? p.total : null) : m.kind === 'max' ? p.max?.v ?? null : p.mean);
+// 睡眠取中位數：手錶半夜沒電、拔下等中斷夜會把平均拉偏（其餘維持有效日平均，日均×天數＝合計）
+const pval = (m, p) => (m.kind === 'event' ? (p.valid ? p.total : null) : m.kind === 'max' ? p.max?.v ?? null : m.kind === 'sleep' ? p.med : p.mean);
+const bval = (m, b) => (m.kind === 'sleep' ? b.med : b.v);
 const isLow = (m, p) => m.kind !== 'event' && !m.lowFreq && p.low;
 const cmpRange = () => S.compareRange(st.cmp, st.range[0], st.range[1], st.cmpStart);
 function rowStats(m) {
@@ -413,7 +415,7 @@ function renderOverview() {
       h('div', { class: 'v' }, fmt(m, pval(m, cur))),
       h('div', { class: 'd pro' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
       cr ? h('div', { class: 'd simple-only' }, plainVersus(m, pval(m, cur), prev?.valid ? pval(m, prev) : null)) : null,
-      spark(ser, s, e),
+      spark(m, ser, s, e),
       h('div', { class: 'n muted' }, n + (low ? '，⚠ 資料不足' : '')),
     );
   }));
@@ -437,12 +439,14 @@ function renderOverview() {
 
 // 小圖縱軸留白：至少涵蓋數值 ±5%，避免小變化被放大成大起伏（走勢小圖與點線圖共用）
 const padOf = (lo, hi) => Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1);
+// 標籤靠左右邊緣時改為向內對齊，手機上字較大也不會被裁掉
+const edgeAnchor = (cx, W, left, right) => (cx < W * 0.25 ? { x: left, 'text-anchor': 'start' } : cx > W * 0.75 ? { x: right, 'text-anchor': 'end' } : { x: cx, 'text-anchor': 'middle' });
 const cmpName = () => ({ prev: '較前期', year: '較去年同期', custom: '較比較期' })[st.cmp] ?? '';
 
 // 卡片內的走勢小圖：期間長於 45 天時取週平均。純裝飾，數值已在卡片文字中
-function spark(ser, s, e) {
+function spark(m, ser, s, e) {
   const b = S.buckets(ser, s, e, e - s > 45 ? 'week' : 'day');
-  const pts = b.map((x, i) => [i, x.v]).filter(([, v]) => v != null);
+  const pts = b.map((x, i) => [i, bval(m, x)]).filter(([, v]) => v != null);
   if (pts.length < 2) {
     return null;
   }
@@ -505,10 +509,10 @@ function dashTiles(s, e, cr) {
   }
   if (nights.length) {
     const avg = (f) => nights.reduce((t, x) => t + f(x), 0) / nights.length;
-    const asleep = avg((x) => x.asleep);
-    const bed = avg((x) => fromNoon(x.start, x.off)), wake = avg((x) => fromNoon(x.end, x.off));
+    const asleep = avg((x) => x.asleep); // 分期占比用平均（專業模式）
+    const { bed, wake } = S.sleepClock(series(sm), s, e);
     out.push(h('section', { class: 'tile' }, h('h3', {}, '睡眠作息'),
-      h('div', { class: 'big' }, `一晚約 ${dur(asleep)}`),
+      h('div', { class: 'big' }, `一晚約 ${dur(S.median(nights.map((x) => x.asleep)))}`),
       sleepBar(bed, wake),
       h('dl', { class: 'kv' },
         h('dt', {}, '通常幾點睡'), h('dd', {}, clock(bed)),
@@ -545,7 +549,7 @@ function barChart(items, aria) {
       r.append(sv('title', {}, `${x.label}：${x.text}`));
       svg.append(r);
       if (i === hi) {
-        svg.append(sv('text', { class: 'axis val', x: Math.min(Math.max(cx, 60), W - 60), y: H - B - hgt - 7, 'text-anchor': 'middle' }, `最高 ${x.text}`));
+        svg.append(sv('text', { class: 'axis val', y: H - B - hgt - 7, ...edgeAnchor(cx, W, bx, bx + w) }, `最高 ${x.text}`));
       }
     }
     if (i % every === 0) {
@@ -585,7 +589,7 @@ function pointLine(pts, s, e, txt, aria) {
   const top = pts.reduce((a, p) => (p.v > a.v ? p : a), pts[0]);
   if (pts.length > 2 && top !== pts[0] && top !== pts[pts.length - 1] && top.v > Math.max(pts[0].v, pts[pts.length - 1].v)) {
     svg.append(sv('circle', { class: 'dot', cx: x(top.d), cy: y(top.v), r: 5 }));
-    svg.append(sv('text', { class: 'axis val', x: Math.min(Math.max(x(top.d), 70), W - 70), y: y(top.v) - 10, 'text-anchor': 'middle' }, `最高 ${txt(top.v)}`));
+    svg.append(sv('text', { class: 'axis val', y: y(top.v) - 10, ...edgeAnchor(x(top.d), W, x(top.d) - 6, x(top.d) + 6) }, `最高 ${txt(top.v)}`));
   }
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
@@ -627,7 +631,7 @@ function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
   const lbl = (b) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));
-  const bars = (ser, txt) => S.buckets(ser, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b.v : null, text: b.n ? txt(b.v) : '' }));
+  const bars = (ser, txt, key = 'v') => S.buckets(ser, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b[key] : null, text: b.n ? txt(b[key]) : '' }));
   const stat = (key) => {
     const m = METRICS.get(key);
     if (!m || !hasData(m)) {
@@ -648,15 +652,9 @@ function storyPanel() {
   }
   const slp = stat('sleep');
   if (slp) {
-    const nights = [];
-    for (let d = s; d <= e; d++) {
-      if (slp.ser.get(d)) {
-        nights.push(slp.ser.get(d));
-      }
-    }
-    const avg = (f) => nights.reduce((t, x) => t + f(x), 0) / nights.length;
-    ctx.sleep = { valid: slp.cur.valid, mean: slp.cur.mean, prev: slp.prevV, bed: clock(avg((x) => fromNoon(x.start, x.off))), wake: clock(avg((x) => fromNoon(x.end, x.off))) };
-    charts.sleep = barChart(bars(slp.ser, dur), '各時段平均每晚睡多久');
+    const sc = S.sleepClock(slp.ser, s, e);
+    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake) };
+    charts.sleep = barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）');
     links.sleep = 'sleep';
   }
   const inR = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b);
@@ -733,9 +731,9 @@ function simpleChart(m, ser, s, e) {
   if (['sum', 'dur', 'sleep', 'event'].includes(m.kind)) {
     const gran = simpleGran(s, e), ev = m.kind === 'event';
     return barChart(S.buckets(ser, s, e, gran).map((b) => {
-      const v = ev ? b.sum : b.n ? b.v : null;
+      const v = ev ? b.sum : b.n ? bval(m, b) : null;
       return { label: granLbl(b, gran), v, text: v == null ? '' : fmt(m, v) };
-    }), `${name}，各時段${ev ? '次數' : m.kind === 'sleep' ? '每晚平均' : '每天平均'}`);
+    }), `${name}，各時段${ev ? '次數' : m.kind === 'sleep' ? '一般一晚（中位數）' : '每天平均'}`);
   }
   let pts = [];
   if (m.kind === 'max' && e - s > 31) {
@@ -812,7 +810,7 @@ function metricBody(m) {
     items.push(stat('本期筆數／量測日', `${fl.n}／${cur.valid}`));
     items.push(stat('本期日平均', fmt(m, cur.mean)));
   } else {
-    items.push(stat(m.kind === 'event' ? '本期合計' : m.kind === 'max' ? '本期最高' : m.kind === 'sleep' ? '每晚平均' : '本期日均', fmt(m, pval(m, cur))));
+    items.push(stat(m.kind === 'event' ? '本期合計' : m.kind === 'max' ? '本期最高' : m.kind === 'sleep' ? '每晚中位數' : '本期日均', fmt(m, pval(m, cur))));
     if (hasSrc(m) && m.kind !== 'sleep') {
       items.push(stat('合計', fmt(m, cur.total)));
     }
@@ -885,7 +883,7 @@ function formula(m) {
   const common = '期間值以有紀錄日計算，無紀錄不補零；週／月為該區間有紀錄日的平均。';
   switch (m.kind) {
     case 'sleep':
-      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。入睡／醒來時間由中午起算平均。檔案無睡眠目標，不顯示達成率。';
+      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。檔案無睡眠目標，不顯示達成率。';
     case 'sum':
     case 'dur':
       return `口徑：單位 ${m.unit}。每日值＝當日採用來源的${m.kind === 'dur' ? '紀錄時長' : '紀錄'}合計（重複只計一次，跨日紀錄依重疊秒數分攤並標記估算）。${common}7 日移動平均取含當日最近 7 個日曆日，至少 4 天有值。結果可能與 Apple「健康」不同（例如交替配戴多個裝置）。`;
@@ -936,9 +934,10 @@ function sleepExtras(ser, s, e) {
   const asleep = avg((x) => x.asleep);
   const stages = [['deep', '深睡'], ['core', '核心'], ['rem', 'REM'], ['unspec', '未分類']];
   const conflicts = nights.filter((x) => x.conflict).length;
+  const sc = S.sleepClock(ser, s, e);
   const out = [h('div', { class: 'stats' },
-    h('div', {}, h('span', {}, '平均入睡'), clock(avg((x) => fromNoon(x.start, x.off)))),
-    h('div', {}, h('span', {}, '平均醒來'), clock(avg((x) => fromNoon(x.end, x.off)))),
+    h('div', {}, h('span', {}, '入睡（中位數）'), clock(sc.bed)),
+    h('div', {}, h('span', {}, '醒來（中位數）'), clock(sc.wake)),
     h('div', {}, h('span', {}, '平均在床'), dur(avg((x) => x.inBed))),
     h('div', {}, h('span', {}, '平均清醒'), dur(avg((x) => x.awake))),
     ...stages.map(([k, n]) => h('div', {}, h('span', {}, n), `${dur(avg((x) => x[k]))}（${asleep ? ((avg((x) => x[k]) / asleep) * 100).toFixed(1) : '0.0'}%）`)),
@@ -1301,7 +1300,7 @@ function runScan() {
   stopScan();
   const { m, d } = dayState;
   const isSleep = m.kind === 'sleep';
-  $('dayTitle').textContent = `${m.label.replace(/^(日均|平均每晚)/, '')}：${isSleep ? '夜（結束日）' : ''}${fmtDayW(d)}`;
+  $('dayTitle').textContent = `${m.label.replace(/^(日均|每晚)/, '')}：${isSleep ? '夜（結束日）' : ''}${fmtDayW(d)}`;
   $('dayDate').value = S.dayStr(d);
   $('dayError').hidden = true;
   $('dayBody').replaceChildren();

@@ -146,21 +146,46 @@ export function sources(obj) {
   return [...s].sort(bySrc);
 }
 
+// 中位數：少數異常天（手錶沒電、只戴半天）不會把數字拉走
+export function median(vals) {
+  if (!vals.length) {
+    return null;
+  }
+  const a = [...vals].sort((x, y) => x - y), i = (a.length - 1) / 2;
+  return (a[Math.floor(i)] + a[Math.ceil(i)]) / 2;
+}
+
+// 期間內每晚入睡、醒來時刻（距當地中午的分鐘數）的中位數
+export function sleepClock(series, start, end) {
+  const bed = [], wake = [];
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x?.start != null) {
+      bed.push(fromNoon(x.start, x.off));
+      wake.push(fromNoon(x.end, x.off));
+    }
+  }
+  return { bed: median(bed), wake: median(wake), n: bed.length };
+}
+export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
+
 // 期間統計：無紀錄不補零
 export function periodStats(series, start, end) {
   let n = 0, sum = 0, max = null;
+  const vals = [];
   for (let d = start; d <= end; d++) {
     const x = series.get(d);
     if (x) {
       n++;
       sum += x.v;
+      vals.push(x.v);
       if (!max || x.v > max.v) {
         max = { d, v: x.v };
       }
     }
   }
   const days = end - start + 1;
-  return { days, valid: n, total: sum, mean: n ? sum / n : null, max, low: n < days / 2 };
+  return { days, valid: n, total: sum, mean: n ? sum / n : null, med: median(vals), max, low: n < days / 2 };
 }
 
 // 差異：本期減前期；前期為零只給絕對差；百分比指標給百分點差
@@ -232,7 +257,7 @@ export function buckets(series, start, end, gran) {
   for (let d = start; d <= end; d++) {
     const k = keyOf(d);
     if (!cur || cur.k !== k) {
-      cur = { k, from: d, to: d, n: 0, sum: 0, days: 0 };
+      cur = { k, from: d, to: d, n: 0, sum: 0, days: 0, vals: [] };
       out.push(cur);
     }
     cur.to = d;
@@ -241,10 +266,13 @@ export function buckets(series, start, end, gran) {
     if (x) {
       cur.n++;
       cur.sum += x.v;
+      cur.vals.push(x.v);
     }
   }
   for (const b of out) {
     b.v = b.n ? b.sum / b.n : null;
+    b.med = median(b.vals);
+    delete b.vals;
     const full = gran === 'week' ? 7 : gran === 'month' ? new Date(Date.UTC(+b.k.slice(0, 4), +b.k.slice(5, 7), 0)).getUTCDate() : 1;
     b.partial = b.days < full;
   }

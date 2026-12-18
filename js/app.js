@@ -512,17 +512,12 @@ function barChart(items, aria) {
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
 
-// 不定期量測（如體重）：依日期位置連接每次量測，不因中間沒量而斷線；標出第一次與最近一次
-function pointLine(ser, s, e, txt, aria) {
-  const pts = [];
-  for (let d = s; d <= e; d++) {
-    if (ser.get(d)) {
-      pts.push({ d, v: ser.get(d).v });
-    }
-  }
+// 依日期位置連接各點，不因中間沒資料而斷線；上下留白避免放大小變化；標出第一點與最後一點
+// pts：[{ d, v, tip? }]，tip 為滑鼠提示文字（預設為日期）
+function pointLine(pts, s, e, txt, aria) {
   const W = 600, H = 150, L = 16, R = 16, T = 30, B = 30;
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
-  const pad = Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.01, 0.1); // 避免小變化被放大成大起伏
+  const pad = Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1); // 縱軸至少涵蓋數值的 ±5%，避免小變化被放大成大起伏
   const x = (d) => (e === s ? W / 2 : L + ((d - s) / (e - s)) * (W - L - R));
   const y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / (hi - lo + 2 * pad));
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'points', role: 'img', 'aria-label': aria });
@@ -530,15 +525,16 @@ function pointLine(ser, s, e, txt, aria) {
   pts.forEach((p, i) => {
     const end = i === 0 || i === pts.length - 1;
     const c = sv('circle', { class: end ? 'dot' : 'dot sm', cx: x(p.d), cy: y(p.v), r: end ? 5 : 2.5 });
-    c.append(sv('title', {}, `${md(p.d)}：${txt(p.v)}`));
+    c.append(sv('title', {}, `${p.tip ?? md(p.d)}：${txt(p.v)}`));
     svg.append(c);
   });
-  const label = (p, anchor) => svg.append(
-    sv('text', { class: 'axis val', x: x(p.d), y: y(p.v) - 10, 'text-anchor': anchor }, txt(p.v)),
+  // 數值標籤放在線的另一側：相鄰點比它高（線從上方來）就標在下方
+  const label = (p, nb, anchor) => svg.append(
+    sv('text', { class: 'axis val', x: x(p.d), y: nb && y(nb.v) < y(p.v) ? y(p.v) + 20 : y(p.v) - 10, 'text-anchor': anchor }, txt(p.v)),
     sv('text', { class: 'axis', x: x(p.d), y: H - 8, 'text-anchor': anchor }, md(p.d)));
-  label(pts[0], 'start');
+  label(pts[0], pts[1], 'start');
   if (pts.length > 1) {
-    label(pts[pts.length - 1], 'end');
+    label(pts[pts.length - 1], pts[pts.length - 2], 'end');
   }
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
@@ -612,7 +608,9 @@ function storyPanel() {
   const rhr = stat(Q + 'RestingHeartRate');
   if (rhr) {
     ctx.rhr = { valid: rhr.cur.valid, mean: rhr.cur.mean, prev: rhr.prevV };
-    charts.rhr = spark(rhr.ser, s, e);
+    // 每天都有，點太密；改取每週平均
+    const wk = S.buckets(rhr.ser, s, e, 'week').filter((b) => b.n).map((b) => ({ d: b.from, v: b.v, tip: `${md(b.from)} 那週平均` }));
+    charts.rhr = pointLine(wk, s, e, (v) => `${nf(0).format(v)} 下`, '每週平均安靜時心跳');
     links.rhr = 'heart';
   }
   const wt = METRICS.get(Q + 'BodyMass');
@@ -620,7 +618,13 @@ function storyPanel() {
     const fl = S.firstLast(series(wt), s, e);
     if (fl.n) {
       ctx.weight = { n: fl.n, first: fl.first.v, last: fl.last.v, firstDate: md(fl.first.d), lastDate: md(fl.last.d), unit: wt.unit };
-      charts.weight = pointLine(series(wt), s, e, (v) => fmt(wt, v), '每次量測的體重');
+      const pts = [];
+      for (let d = s; d <= e; d++) {
+        if (series(wt).get(d)) {
+          pts.push({ d, v: series(wt).get(d).v });
+        }
+      }
+      charts.weight = pointLine(pts, s, e, (v) => fmt(wt, v), '每次量測的體重');
       links.weight = 'body';
     }
   }

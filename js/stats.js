@@ -147,25 +147,30 @@ export function sources(obj) {
 }
 
 // 中位數：少數異常天（手錶沒電、只戴半天）不會把數字拉走
-export function median(vals) {
+// 分位數（線性內插），p=0.5 即中位數
+export function quantile(vals, p) {
   if (!vals.length) {
     return null;
   }
-  const a = [...vals].sort((x, y) => x - y), i = (a.length - 1) / 2;
-  return (a[Math.floor(i)] + a[Math.ceil(i)]) / 2;
+  const a = [...vals].sort((x, y) => x - y), i = (a.length - 1) * p, lo = Math.floor(i);
+  return a[lo] + (a[Math.ceil(i)] - a[lo]) * (i - lo);
 }
+export const median = (vals) => quantile(vals, 0.5);
 
-// 期間內每晚入睡、醒來時刻（距當地中午的分鐘數）的中位數
-export function sleepClock(series, start, end) {
-  const bed = [], wake = [];
+// 期間內每晚入睡、醒來時刻（距當地中午的分鐘數）與實睡時數：中位數與中間一半（25%～75%）的範圍
+// keep(d) 可只取部分夜晚（例如週末）
+export function sleepClock(series, start, end, keep = () => true) {
+  const bed = [], wake = [], asleep = [];
   for (let d = start; d <= end; d++) {
     const x = series.get(d);
-    if (x?.start != null) {
+    if (x?.start != null && keep(d)) {
       bed.push(fromNoon(x.start, x.off));
       wake.push(fromNoon(x.end, x.off));
+      asleep.push(x.asleep);
     }
   }
-  return { bed: median(bed), wake: median(wake), n: bed.length };
+  const q = (a) => [quantile(a, 0.25), quantile(a, 0.75)];
+  return { bed: median(bed), wake: median(wake), asleep: median(asleep), bedRange: q(bed), wakeRange: q(wake), n: bed.length };
 }
 export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
 

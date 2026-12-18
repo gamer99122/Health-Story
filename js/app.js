@@ -465,6 +465,73 @@ const meter = (label, [a, b]) => {
   return h('div', { class: 'meter-row' }, h('span', {}, label), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
 };
 
+const wd = (d) => `${md(d)}（${'一二三四五六日'[S.weekday(d)]}）`;
+
+// 睡眠頁簡單模式：作息範圍、最近每晚的睡眠時段、一晚的組成、平日與週末
+function sleepSimple(ser, s, e) {
+  const all = S.sleepClock(ser, s, e);
+  if (!all.n) {
+    return [];
+  }
+  const out = [];
+  const [b0, b1] = all.bedRange, [w0, w1] = all.wakeRange;
+  // 範圍窄到 10 分鐘內就直接說「左右」，避免「06:30～06:30 之間」
+  const span = (lo, hi) => (hi - lo < 10 ? `${clock((lo + hi) / 2)} 左右` : `${clock(lo)}～${clock(hi)} 之間`);
+  out.push(h('p', { class: 'lead' }, `一半的夜晚，你在 ${span(b0, b1)}睡著、${span(w0, w1)}醒來。`));
+
+  // 最近 14 晚的睡眠時段（18:00 到隔天 12:00）
+  const nights = [];
+  for (let d = e; d >= s && nights.length < 14; d--) {
+    if (ser.get(d)?.start != null) {
+      nights.unshift([d, ser.get(d)]);
+    }
+  }
+  // 用 HTML 排版而非 SVG：手機上字不會跟著縮小
+  const pct = (v) => ((Math.min(Math.max(v, 480), 1320) - 480) / 840) * 100; // 20:00～隔天 10:00，超出的貼邊
+  const ticks = h('div', { class: 'drow' }, h('span'), h('div', { class: 'dtick' }, [[720, '00:00'], [1080, '06:00']].map(([v, t]) => {
+    const el = h('span', {}, t);
+    el.style.left = `${pct(v)}%`;
+    return el;
+  })), h('span'));
+  const rows = nights.map(([d, n]) => {
+    const a = fromNoon(n.start, n.off), b = fromNoon(n.end, n.off), bar = h('i', { title: `${clock(a)}–${clock(b)}` });
+    bar.style.left = `${pct(a)}%`;
+    bar.style.width = `${Math.max(1, pct(b) - pct(a))}%`;
+    return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${wd(d)}，${clock(a)} 睡到 ${clock(b)}，睡著 ${dur(n.asleep)}` },
+      h('span', { class: 'dlab' }, wd(d)), h('div', { class: 'dtrack', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, dur(n.asleep)));
+  });
+  out.push(h('p', { class: 'chart-title' }, `最近 ${nights.length} 晚：幾點睡到幾點（晚上 8 點到早上 10 點；右邊是睡著的時數）`),
+    h('div', { class: 'diary story-chart', role: 'list' }, rows, ticks));
+
+  // 一晚的組成（各階段取中位數）
+  const list = [];
+  for (let d = s; d <= e; d++) {
+    if (ser.get(d)) {
+      list.push(ser.get(d));
+    }
+  }
+  const stages = [['deep', '深睡'], ['core', '核心'], ['rem', 'REM'], ['awake', '夜裡醒來']].map(([k, n]) => ({ label: n, v: S.median(list.map((x) => x[k])) }));
+  if (stages.some((x) => x.v > 0)) {
+    out.push(h('p', { class: 'chart-title' }, '一般一晚的組成'),
+      h('p', { class: 'about' }, '手錶把睡著的時間分成幾種階段：深睡、核心（較淺的睡眠）、REM（多半在作夢的階段）；「夜裡醒來」是中途短暫醒著的時間。'),
+      barChart(stages.map((x) => ({ ...x, text: dur(x.v) })), '一般一晚各睡眠階段的時數', true));
+  }
+
+  // 平日與週末（以結束日判斷：週六、週日早上醒來的那晚算週末）
+  const wkEnd = (d) => S.weekday(d) >= 5;
+  const a = S.sleepClock(ser, s, e, (d) => !wkEnd(d)), b = S.sleepClock(ser, s, e, wkEnd);
+  if (a.n >= 3 && b.n >= 3) {
+    out.push(h('p', { class: 'chart-title' }, '平日和週末（週末＝週五、週六晚上）'),
+      table(['', '平日', '週末'], [
+        ['通常幾點睡', clock(a.bed), clock(b.bed)],
+        ['通常幾點起床', clock(a.wake), clock(b.wake)],
+        ['一般睡多久', dur(a.asleep), dur(b.asleep)],
+        ['紀錄晚數', `${a.n} 晚`, `${b.n} 晚`],
+      ]));
+  }
+  return out;
+}
+
 // 一晚的時間軸（18:00 到隔天 12:00），標出平均入睡到起床的區段；bed、wake 為「從中午起算的分鐘」
 function sleepBar(bed, wake) {
   const W = 300, H = 50, x = (v) => ((v - 360) / 1080) * W; // 360 = 18:00，1440 = 隔天 12:00
@@ -534,7 +601,8 @@ const md = (d) => {
 };
 
 // 單一序列長條圖：不需圖例，最高的一根直接標數值
-function barChart(items, aria) {
+// all：類別少時每根都標數值（星期、時段、睡眠階段），否則只標最高
+function barChart(items, aria, all = false) {
   const W = 600, H = 170, T = 24, B = 22, n = items.length;
   const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
   const bw = W / n, gap = Math.min(10, bw * 0.3);
@@ -548,7 +616,9 @@ function barChart(items, aria) {
       const r = sv('rect', { class: i === hi ? 'bar hi' : 'bar', x: bx, y: H - B - hgt, width: w, height: hgt, rx: Math.min(4, w / 2) });
       r.append(sv('title', {}, `${x.label}：${x.text}`));
       svg.append(r);
-      if (i === hi) {
+      if (all) {
+        svg.append(sv('text', { class: 'axis val', x: cx, y: H - B - hgt - 7, 'text-anchor': 'middle' }, x.text));
+      } else if (i === hi) {
         svg.append(sv('text', { class: 'axis val', y: H - B - hgt - 7, ...edgeAnchor(cx, W, bx, bx + w) }, `最高 ${x.text}`));
       }
     }
@@ -856,7 +926,7 @@ function metricBody(m) {
   const cap = `${m.label}，本期 ${fmtRange([s, e])}：${fmt(m, pval(m, cur))}（${cur.valid}／${cur.days} 天有資料）` +
     (prev ? `；前期 ${fmtRange(cr)}：${fmt(m, pval(m, prev))}（${prev.valid}／${prev.days} 天）` : '') +
     (cur.max && m.kind !== 'event' ? `；最高 ${fmtDay(cur.max.d)} ${fmt(m, cur.max.v)}。` : '。');
-  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e)));
+  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e), ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : [])));
   out.push(h('figure', { class: 'chart pro' }, box, h('figcaption', {}, cap)));
   drawChart(box, curB, prevB, ma, m);
   if (m.kind === 'sleep') {
@@ -1167,6 +1237,49 @@ function ringsPanel() {
 }
 
 // ---------- 運動 ----------
+// 運動頁簡單模式的細節：各類型整理、加起來的時間、星期與時段、亮點、最近幾次
+function workoutsSimple(all, types, s, e, gran) {
+  const out = [];
+  const km = (v) => `${nf(1).format(v)} km`;
+  out.push(h('p', { class: 'chart-title' }, '各種運動整理'),
+    table(['運動', '次數', '加起來', '一次通常多久', '距離合計'], types.slice(0, 8).map((t) => {
+      const ws = all.filter((w) => w.type === t), dist = ws.reduce((a, w) => a + (w.km ?? 0), 0);
+      return [workoutName(t), `${ws.length} 次`, dur(ws.reduce((a, w) => a + w.dur, 0)), dur(S.median(ws.map((w) => w.dur))), dist ? km(dist) : '—'];
+    })));
+
+  const mins = new Map();
+  for (const w of all) {
+    mins.set(w.day, { v: (mins.get(w.day)?.v ?? 0) + w.dur });
+  }
+  out.push(h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動加起來的時間' : gran === 'week' ? '每週運動加起來的時間' : '每天運動加起來的時間'),
+    barChart(S.buckets(mins, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: dur(x.sum) })), '各時段運動加起來的時間'));
+
+  const byWd = Array(7).fill(0);
+  const slots = [['清晨', 5, 8], ['上午', 8, 12], ['中午', 12, 14], ['下午', 14, 18], ['傍晚', 18, 21], ['晚上', 21, 29]];
+  const bySlot = Array(slots.length).fill(0);
+  for (const w of all) {
+    byWd[S.weekday(w.day)]++;
+    const hr = Math.floor((((w.start + w.off) % S.D) + S.D) % S.D / 3600), hh = hr < 5 ? hr + 24 : hr;
+    bySlot[slots.findIndex(([, a, b]) => hh >= a && hh < b)]++;
+  }
+  out.push(h('p', { class: 'chart-title' }, '星期幾運動'),
+    barChart([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], text: `${byWd[i]} 次` })), '星期幾運動的次數', true),
+    h('p', { class: 'chart-title' }, `幾點開始運動（${slots.map(([n, a, b]) => `${n} ${a % 24}–${b % 24}`).join('、')} 點）`),
+    barChart(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次` })), '各時段開始運動的次數', true));
+
+  const longest = all.reduce((a, w) => (w.dur > a.dur ? w : a), all[0]);
+  const far = all.filter((w) => w.km).reduce((a, w) => (!a || w.km > a.km ? w : a), null);
+  out.push(h('p', { class: 'chart-title' }, '紀錄亮點'),
+    h('ul', { class: 'facts' },
+      h('li', {}, `最長的一次：${wd(longest.day)} ${workoutName(longest.type)}，${dur(longest.dur)}`),
+      far ? h('li', {}, `距離最遠的一次：${wd(far.day)} ${workoutName(far.type)}，${km(far.km)}`) : null));
+
+  out.push(h('p', { class: 'chart-title' }, '最近幾次運動'),
+    h('ul', { class: 'facts' }, [...all].sort((a, b) => b.start - a.start).slice(0, 5).map((w) =>
+      h('li', {}, `${wd(w.day)} ${localTime(w.start, w.off).slice(6, 11)}　${workoutName(w.type)}　${dur(w.dur)}${w.km ? '　' + km(w.km) : ''}`))));
+  return out;
+}
+
 function workoutsPanel() {
   const [s, e] = st.range, cr = cmpRange();
   const inRange = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b && (st.wType === 'all' || w.type === st.wType));
@@ -1209,6 +1322,7 @@ function workoutsPanel() {
       barChart(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], text: `${byType[t]} 次` })), '各種運動的次數'),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動次數' : gran === 'week' ? '每週運動次數' : '每天運動次數'),
       barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
+      ...workoutsSimple(all, types, s, e, gran),
     ] : null);
   return [
     simple,

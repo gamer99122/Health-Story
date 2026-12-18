@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, sleepClock } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -103,8 +103,12 @@ test('睡眠入睡／醒來時刻：一般夜晚算對，少數中斷夜不影�
   const all = sleepClock(s, d('02'), d('06'));
   assert.equal(all.n, 5);
   assert.equal(c(all.wake), '07:30');
+  assert.equal(c(all.wakeRange[0]), '07:30'); // 中斷夜落在最低的 1/4 以外
+  assert.equal(all.asleep, 510);
+  assert.equal(sleepClock(s, d('02'), d('06'), (x) => x === d('04')).n, 1);
   assert.equal(median([1, 3, 2, 10]), 2.5);
   assert.equal(median([]), null);
+  assert.equal(quantile([0, 10, 20, 30, 40], 0.25), 10);
 });
 
 test('睡眠分期重疊只計一次並標記衝突、跨中午切分', async () => {

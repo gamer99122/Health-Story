@@ -123,6 +123,16 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .tile ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .kv dt { color: var(--ink2); } .kv dd { margin: 0; text-align: right; }
+.diary { margin: .25rem 0 1rem; font-variant-numeric: tabular-nums; }
+.drow { display: grid; grid-template-columns: 6.5em 1fr 6.5em; gap: .5rem; align-items: center; min-height: 1.6rem; }
+.dlab, .dtick span { color: var(--ink2); font-size: .85rem; }
+.dval { font-size: .85rem; text-align: right; }
+.dtrack { position: relative; height: .8rem; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: linear-gradient(90deg, transparent calc(28.57% - .5px), var(--line) 0 calc(28.57% + .5px), transparent 0 calc(71.43% - .5px), var(--line) 0 calc(71.43% + .5px), transparent 0); } /* 00:00、06:00 */
+.dtrack i { position: absolute; top: 0; bottom: 0; background: var(--s1); border-radius: 4px; transform-origin: left; animation: grow-x .6s cubic-bezier(.3,.7,.4,1) both; }
+.dtick { position: relative; height: 1.2rem; }
+.dtick span { position: absolute; transform: translateX(-50%); }
+@media (max-width: 600px) { .drow { grid-template-columns: 5.6em 1fr 5.4em; gap: .35rem; } .dlab, .dval, .dtick span { font-size: .78rem; } }
+.facts { margin: .25rem 0 .75rem; padding-left: 1.2rem; line-height: 1.8; }
 .sleepbar { width: 100%; height: auto; }
 .sleepbar .track { fill: var(--line); }
 .sleepbar .span { fill: var(--s1); transform-box: fill-box; transform-origin: left; animation: grow-x .7s cubic-bezier(.3,.7,.4,1) .2s both; }

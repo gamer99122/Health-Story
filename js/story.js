@@ -79,7 +79,14 @@ export function buildStories(ctx) {
   }
   const r = ctx.rings;
   if (r?.total) {
-    out.push({ key: 'rings', title: '活動圓圈', text: `${when}有紀錄的 ${r.total} 天裡，有 ${r.all} 天三個圓圈都完成了。` });
+    let t = `${when}有紀錄的 ${r.total} 天裡，有 ${r.all} 天三個圓圈都完成了。`;
+    if (r.rates) {
+      t += `各圈完成的比例：活動 ${r.rates.move}%、運動 ${r.rates.exercise}%、站立 ${r.rates.stand}%。`;
+    }
+    if (r.best?.n) {
+      t += `三圈全完成最多的是 ${r.best.label}（${r.best.n} 天）。`;
+    }
+    out.push({ key: 'rings', title: '活動圓圈', text: t });
   }
   return out;
 }

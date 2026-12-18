@@ -543,6 +543,23 @@ function pointLine(ser, s, e, txt, aria) {
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
 
+// 同心圓環：每圈長度 = 完成比例；旁邊直接列出名稱與數字，不只靠顏色辨識
+function ringsChart(items) {
+  const S0 = 200, c = S0 / 2, sw = 16;
+  const svg = sv('svg', { viewBox: `0 0 ${S0} ${S0}`, class: 'rings', 'aria-hidden': 'true', focusable: 'false' });
+  items.forEach(([, [a, b], cls], i) => {
+    const r = c - sw / 2 - 2 - i * (sw + 4);
+    const p = b ? (a / b) * 100 : 0;
+    svg.append(sv('circle', { class: 'track', cx: c, cy: c, r }));
+    if (p > 0) {
+      svg.append(sv('circle', { class: 'arc ' + cls, cx: c, cy: c, r, pathLength: 100, 'stroke-dasharray': `${p.toFixed(1)} 100`, transform: `rotate(-90 ${c} ${c})` }));
+    }
+  });
+  const list = h('ul', { class: 'ring-list' }, items.map(([name, [a, b], cls]) =>
+    h('li', {}, h('i', { class: cls }), h('span', {}, `${name}圈`), h('b', {}, b ? `${Math.round((a / b) * 100)}%` : '—'), h('small', {}, b ? `${a}／${b} 天完成` : '無紀錄'))));
+  return h('div', { class: 'ring-wrap' }, svg, list);
+}
+
 function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
@@ -609,8 +626,14 @@ function storyPanel() {
   }
   if (Object.keys(data.rings).length) {
     const r = S.ringStats(data.rings, s, e);
-    ctx.rings = { all: r.all[0], total: r.all[1] };
-    charts.rings = h('div', { class: 'story-meters' }, meter('活動', r.move), meter('運動', r.exercise), meter('站立', r.stand));
+    const pct = ([a, b]) => (b ? Math.round((a / b) * 100) : 0);
+    const months = S.buckets(new Map(), s, e, gran).map((b) => ({ label: lbl(b), n: S.ringStats(data.rings, b.from, b.to).all[0] }));
+    const best = months.reduce((a, x) => (x.n > (a?.n ?? 0) ? x : a), null);
+    ctx.rings = { all: r.all[0], total: r.all[1], rates: { move: pct(r.move), exercise: pct(r.exercise), stand: pct(r.stand) }, best };
+    charts.rings = h('div', {},
+      ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']]),
+      h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
+      barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'));
     links.rings = 'rings';
   }
 

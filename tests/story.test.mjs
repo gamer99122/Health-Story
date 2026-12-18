@@ -32,7 +32,7 @@ test('各主題內容', () => {
     workouts: { count: 55, prev: 56, dur: 2228, topName: '步行', topCount: 30 },
     rhr: { valid: 90, mean: 61, prev: 60 },
     weight: { n: 24, first: 66, last: 57.7, firstDate: '1/7', lastDate: '6/24', unit: 'kg' },
-    rings: { all: 20, total: 165 },
+    rings: { all: 20, total: 165, rates: { move: 55, exercise: 47, stand: 45 }, best: { label: '4月', n: 6 } },
   });
   const text = Object.fromEntries(s.map((x) => [x.key, x.text]));
   assert.match(text.steps, /平均每天走 4,562 步，比去年同期多 209 步/);
@@ -42,6 +42,8 @@ test('各主題內容', () => {
   assert.match(text.rhr, /和去年同期差不多/);
   assert.match(text.weight, /減少了 8.3 kg/);
   assert.match(text.rings, /有 20 天三個圓圈都完成/);
+  assert.match(text.rings, /活動 55%、運動 47%、站立 45%/);
+  assert.match(text.rings, /最多的是 4月（6 天）/);
   // 規格紅線：不判斷好壞、不給建議
   for (const x of s) {
     assert.doesNotMatch(x.text + x.title, /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意/);

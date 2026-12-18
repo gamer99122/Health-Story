@@ -12,9 +12,64 @@ const U = {
   min: { min: 1, s: 1 / 60, hr: 60, h: 60 },
   mL: { mL: 1, L: 1000, fl_oz_us: 29.5735295625 },
 };
+U.bpm = { 'count/min': 1 };
+U.ms = { ms: 1, s: 1000 };
+U.pct = { '%': 'pct' };
+U.cm = { cm: 1, m: 100, in: 2.54, ft: 30.48, mm: 0.1 };
+U.m = { m: 1, km: 1000, cm: 0.01, ft: 0.3048, yd: 0.9144 };
+U.kg = { kg: 1, g: 0.001, lb: 0.45359237 };
+U.kmh = { 'km/hr': 1, 'm/s': 3.6, 'mi/hr': 1.609344 };
+U.ms2 = { 'm/s': 1, 'ft/s': 0.3048, 'km/hr': 1 / 3.6 };
+U.degC = { degC: 1, degF: 'degF' };
+U.db = { dBASPL: 1 };
+U.W = { W: 1 };
+U.vo2 = { 'mL/min·kg': 1, 'mL/kg/min': 1, 'mL/(kg·min)': 1 };
 const Q = 'HKQuantityTypeIdentifier', C = 'HKCategoryTypeIdentifier';
-// kind: sum=累計（每日擇一來源）, sleep=睡眠；未列 kind 者為已辨識、第二階段支援
+const avg = (name, unit, units, digits, extra) => ({ name, kind: 'avg', unit, units, digits, ...extra });
+const ev = (name) => ({ name, kind: 'event', unit: '次', digits: 0 });
+// kind: sum=累計（每日擇一來源）, dur=以時長累計, sleep=睡眠, avg=量測平均, max=只取最高值, event=事件計數
 export const CATALOG = {
+  [Q + 'HeartRate']: avg('心率', '次/分', U.bpm, 0),
+  [Q + 'RestingHeartRate']: avg('靜止心率', '次/分', U.bpm, 0),
+  [Q + 'WalkingHeartRateAverage']: avg('步行平均心率', '次/分', U.bpm, 0),
+  [Q + 'HeartRateRecoveryOneMinute']: avg('一分鐘心率恢復', '次/分', U.bpm, 0),
+  [Q + 'HeartRateVariabilitySDNN']: avg('HRV（SDNN）', 'ms', U.ms, 0),
+  [Q + 'AtrialFibrillationBurden']: avg('心房顫動負荷', '%', U.pct, 1, { percent: true, lowFreq: true }),
+  [Q + 'OxygenSaturation']: avg('血氧', '%', U.pct, 1, { percent: true }),
+  [Q + 'RespiratoryRate']: avg('呼吸頻率', '次/分', U.bpm, 1),
+  [Q + 'VO2Max']: avg('有氧適能 VO₂ max', 'mL/kg/min', U.vo2, 1, { lowFreq: true }),
+  [Q + 'AppleSleepingBreathingDisturbances']: avg('睡眠呼吸干擾', '次/小時', { count: 1, 'count/hr': 1 }, 1),
+  [Q + 'AppleSleepingWristTemperature']: avg('睡眠腕溫（非核心體溫）', '°C', U.degC, 2),
+  [Q + 'SixMinuteWalkTestDistance']: avg('六分鐘步行距離', 'm', U.m, 0, { lowFreq: true }),
+  [Q + 'Height']: avg('身高', 'cm', U.cm, 1, { lowFreq: true }),
+  [Q + 'BodyMass']: avg('體重', 'kg', U.kg, 1, { lowFreq: true }),
+  [Q + 'BodyMassIndex']: avg('BMI', '', { count: 1 }, 1, { lowFreq: true }),
+  [Q + 'BodyFatPercentage']: avg('體脂率', '%', U.pct, 1, { percent: true, lowFreq: true }),
+  [Q + 'LeanBodyMass']: avg('除脂體重', 'kg', U.kg, 1, { lowFreq: true }),
+  [Q + 'WalkingSpeed']: avg('步速', 'km/h', U.kmh, 2),
+  [Q + 'WalkingStepLength']: avg('步長', 'cm', U.cm, 1),
+  [Q + 'WalkingDoubleSupportPercentage']: avg('雙腳支撐比例', '%', U.pct, 1, { percent: true }),
+  [Q + 'WalkingAsymmetryPercentage']: avg('不對稱比例', '%', U.pct, 1, { percent: true }),
+  [Q + 'AppleWalkingSteadiness']: avg('行走穩定度', '%', U.pct, 1, { percent: true, lowFreq: true }),
+  [Q + 'StairAscentSpeed']: avg('上樓速度', 'm/s', U.ms2, 2),
+  [Q + 'StairDescentSpeed']: avg('下樓速度', 'm/s', U.ms2, 2),
+  [Q + 'RunningSpeed']: avg('跑速', 'km/h', U.kmh, 2),
+  [Q + 'RunningStrideLength']: avg('跑步步幅', 'm', U.m, 2),
+  [Q + 'RunningVerticalOscillation']: avg('垂直振幅', 'cm', U.cm, 1),
+  [Q + 'RunningGroundContactTime']: avg('觸地時間', 'ms', U.ms, 0),
+  [Q + 'RunningPower']: avg('跑步功率', 'W', U.W, 0),
+  [Q + 'EnvironmentalAudioExposure']: { name: '環境音量', kind: 'max', unit: 'dB', units: U.db, digits: 0 },
+  [Q + 'HeadphoneAudioExposure']: { name: '耳機音量', kind: 'max', unit: 'dB', units: U.db, digits: 0 },
+  [C + 'MindfulSession']: { name: '正念分鐘', kind: 'dur', unit: '分鐘', digits: 0 },
+  [C + 'HighHeartRateEvent']: ev('高心率事件'),
+  [C + 'LowHeartRateEvent']: ev('低心率事件'),
+  [C + 'IrregularHeartRhythmEvent']: ev('不規則心律通知'),
+  [C + 'AudioExposureEvent']: ev('環境噪音通知'),
+  [C + 'EnvironmentalAudioExposureEvent']: ev('環境噪音通知'),
+  [C + 'HeadphoneAudioExposureEvent']: ev('耳機音量通知'),
+  [C + 'LowCardioFitnessEvent']: ev('低心肺適能通知'),
+  Workout: { name: '體能訓練（Workout）', kind: 'workout' },
+  ActivitySummary: { name: '活動圓圈（ActivitySummary）', kind: 'rings' },
   [Q + 'StepCount']: { name: '步數', kind: 'sum', unit: '步', units: U.count, digits: 0 },
   [Q + 'DistanceWalkingRunning']: { name: '步行跑步距離', kind: 'sum', unit: 'km', units: U.km, digits: 2 },
   [Q + 'DistanceCycling']: { name: '騎車距離', kind: 'sum', unit: 'km', units: U.km, digits: 2 },
@@ -26,47 +81,34 @@ export const CATALOG = {
   [Q + 'DietaryWater']: { name: '飲水量', kind: 'sum', unit: 'mL', units: U.mL, digits: 0 },
   [Q + 'TimeInDaylight']: { name: '日照分鐘', kind: 'sum', unit: '分鐘', units: U.min, digits: 0 },
   [C + 'SleepAnalysis']: { name: '睡眠', kind: 'sleep' },
-  [Q + 'HeartRate']: { name: '心率' },
-  [Q + 'RestingHeartRate']: { name: '靜止心率' },
-  [Q + 'WalkingHeartRateAverage']: { name: '步行平均心率' },
-  [Q + 'HeartRateRecoveryOneMinute']: { name: '一分鐘心率恢復' },
-  [Q + 'HeartRateVariabilitySDNN']: { name: 'HRV（SDNN）' },
-  [Q + 'AtrialFibrillationBurden']: { name: '心房顫動負荷' },
-  [Q + 'OxygenSaturation']: { name: '血氧' },
-  [Q + 'RespiratoryRate']: { name: '呼吸頻率' },
-  [Q + 'VO2Max']: { name: '有氧適能 VO₂ max' },
-  [Q + 'AppleSleepingBreathingDisturbances']: { name: '睡眠呼吸干擾' },
-  [Q + 'AppleSleepingWristTemperature']: { name: '睡眠腕溫' },
-  [Q + 'SixMinuteWalkTestDistance']: { name: '六分鐘步行距離' },
-  [Q + 'Height']: { name: '身高' },
-  [Q + 'BodyMass']: { name: '體重' },
-  [Q + 'BodyMassIndex']: { name: 'BMI' },
-  [Q + 'BodyFatPercentage']: { name: '體脂率' },
-  [Q + 'LeanBodyMass']: { name: '除脂體重' },
-  [Q + 'WalkingSpeed']: { name: '步速' },
-  [Q + 'WalkingStepLength']: { name: '步長' },
-  [Q + 'WalkingDoubleSupportPercentage']: { name: '雙腳支撐比例' },
-  [Q + 'WalkingAsymmetryPercentage']: { name: '不對稱比例' },
-  [Q + 'AppleWalkingSteadiness']: { name: '行走穩定度' },
-  [Q + 'StairAscentSpeed']: { name: '上樓速度' },
-  [Q + 'StairDescentSpeed']: { name: '下樓速度' },
-  [Q + 'RunningSpeed']: { name: '跑速' },
-  [Q + 'RunningStrideLength']: { name: '跑步步幅' },
-  [Q + 'RunningVerticalOscillation']: { name: '垂直振幅' },
-  [Q + 'RunningGroundContactTime']: { name: '觸地時間' },
-  [Q + 'RunningPower']: { name: '跑步功率' },
-  [Q + 'EnvironmentalAudioExposure']: { name: '環境音量' },
-  [Q + 'HeadphoneAudioExposure']: { name: '耳機音量' },
-  [C + 'MindfulSession']: { name: '正念' },
-  [C + 'HighHeartRateEvent']: { name: '高心率事件' },
-  [C + 'LowHeartRateEvent']: { name: '低心率事件' },
-  [C + 'IrregularHeartRhythmEvent']: { name: '不規則心律通知' },
-  [C + 'AudioExposureEvent']: { name: '環境噪音通知' },
-  [C + 'HeadphoneAudioExposureEvent']: { name: '耳機音量通知' },
-  [C + 'LowCardioFitnessEvent']: { name: '低心肺適能通知' },
-  Workout: { name: '體能訓練（Workout）' },
-  ActivitySummary: { name: '活動圓圈（ActivitySummary）' },
 };
+export const SLEEP_STAGES = ['inBed', 'unspec', 'core', 'deep', 'rem', 'awake'];
+
+// 依目錄換算單位：回傳數值；undefined=未支援單位；NaN=數值錯誤
+export function convert(def, unit, raw) {
+  const f = def.units?.[unit];
+  if (f === undefined) {
+    return undefined;
+  }
+  const v = raw === undefined || raw === '' ? NaN : Number(raw);
+  if (f === 'pct') {
+    // shortcut: Apple 以 0–1 小數輸出百分比；>1 視為已是百分數，避免重複乘 100。遇到 0–1 之間的真百分數時需改為依 type 判斷
+    return v <= 1 ? v * 100 : v;
+  }
+  if (f === 'degF') {
+    return ((v - 32) * 5) / 9;
+  }
+  return v * f;
+}
+
+const WORKOUT_ZH = {
+  Running: '跑步', Walking: '步行', Cycling: '騎車', Swimming: '游泳', Hiking: '健行', Yoga: '瑜伽',
+  TraditionalStrengthTraining: '傳統肌力訓練', FunctionalStrengthTraining: '功能性肌力訓練', HighIntensityIntervalTraining: '高強度間歇訓練',
+  Elliptical: '橢圓機', Rowing: '划船', Other: '其他', MindAndBody: '身心', Dance: '舞蹈', CoreTraining: '核心訓練', Pilates: '皮拉提斯',
+  Badminton: '羽球', Tennis: '網球', Basketball: '籃球', Soccer: '足球', TableTennis: '桌球', StairClimbing: '爬樓梯', Cooldown: '緩和運動',
+  Stairs: '樓梯', MixedCardio: '混合有氧', Boxing: '拳擊', Golf: '高爾夫', Baseball: '棒球', Volleyball: '排球', Climbing: '攀岩',
+};
+export const workoutName = (t) => WORKOUT_ZH[t] ?? t;
 const SLEEP = {
   HKCategoryValueSleepAnalysisInBed: 'inBed',
   HKCategoryValueSleepAnalysisAsleep: 'unspec',
@@ -468,9 +510,12 @@ export function createAggregator(tz = 'record') {
   const cum = new Map(); // type \1 src \1 day -> [a,b,v,est,...]
   const sleep = new Map(); // src \1 night -> {off, iv:[a,b,stageIdx,...]}
   const types = new Map();
-  const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, later: 0, noTz: 0, splitDay: 0, splitNight: 0, correlationChild: 0 };
-  let exportT = null, inCorr = 0;
-  const STAGES = ['inBed', 'unspec', 'core', 'deep', 'rem', 'awake'];
+  const meas = new Map(); // type \1 day -> [n, sum, min, max, firstT, firstV, lastT, lastV]
+  const events = new Map(); // type \1 day -> count
+  const seen = new Set();
+  const workouts = [], rings = {};
+  const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, noTz: 0, splitDay: 0, splitNight: 0, correlationChild: 0 };
+  let exportT = null, inCorr = 0, curWorkout = null;
 
   function stat(type, src, unit, t) {
     let s = types.get(type);
@@ -554,30 +599,118 @@ export function createAggregator(tz = 'record') {
     }
     const src = a.sourceName || '（未標示來源）';
     const o = (tz === 'taipei' ? 480 : s.off) * 60;
-    if (def.kind === 'sum') {
-      const f = def.units[a.unit];
-      if (f === undefined) {
+    const k = def.kind;
+    if (k === 'sum' || k === 'avg' || k === 'max') {
+      const v = convert(def, a.unit, a.value);
+      if (v === undefined) {
         q.badUnit++;
         return;
       }
-      const v = a.value === undefined || a.value === '' ? NaN : Number(a.value) * f;
       if (!Number.isFinite(v)) {
         q.badValue++;
         return;
       }
-      addCum(type, src, s.t, e.t, o, v);
-    } else if (def.kind === 'sleep') {
-      const st = STAGES.indexOf(SLEEP[a.value]);
+      if (k === 'sum') {
+        addCum(type, src, s.t, e.t, o, v);
+      } else {
+        if (isDup(type, src, a.device, s.t, e.t, v)) {
+          return;
+        }
+        // 瞬時量測歸開始日
+        const key = type + '\u0001' + Math.floor((s.t + o) / D);
+        const m = meas.get(key);
+        if (!m) {
+          meas.set(key, [1, v, v, v, s.t, v, s.t, v]);
+        } else {
+          m[0]++;
+          m[1] += v;
+          m[2] = Math.min(m[2], v);
+          m[3] = Math.max(m[3], v);
+          if (s.t < m[4]) {
+            m[4] = s.t;
+            m[5] = v;
+          }
+          if (s.t >= m[6]) {
+            m[6] = s.t;
+            m[7] = v;
+          }
+        }
+      }
+    } else if (k === 'dur') {
+      addCum(type, src, s.t, e.t, o, (e.t - s.t) / 60);
+    } else if (k === 'event') {
+      if (isDup(type, src, a.device, s.t, e.t, a.value)) {
+        return;
+      }
+      const key = type + '\u0001' + Math.floor((s.t + o) / D);
+      events.set(key, (events.get(key) ?? 0) + 1);
+    } else if (k === 'sleep') {
+      const st = SLEEP_STAGES.indexOf(SLEEP[a.value]);
       if (st < 0) {
         q.badValue++;
         return;
       }
       addSleep(src, s.t, e.t, o, st);
     } else {
-      q.later++;
+      q.unknown++;
       return;
     }
     q.ok++;
+  }
+
+  // 雜湊去重（量測、事件、運動）；累計型與睡眠另以區間排序／聯集處理
+  function isDup(...parts) {
+    const str = parts.join('\u0001');
+    let h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = Math.imul(h2 ^ c, 2246822519);
+    }
+    const h = (h1 >>> 0) * 2097152 + (h2 >>> 11);
+    if (seen.has(h)) {
+      q.dup++;
+      return true;
+    }
+    seen.add(h);
+    return false;
+  }
+
+  function workout(w) {
+    const s = parseTime(w.startDate), e = parseTime(w.endDate);
+    if (!s || !e || e.t < s.t) {
+      q.badTime++;
+      return;
+    }
+    stat('Workout', w.sourceName, null, s.t);
+    const type = (w.workoutActivityType ?? '').replace(/^HKWorkoutActivityType/, '') || 'Other';
+    if (isDup('Workout', type, w.sourceName, s.t, e.t)) {
+      return;
+    }
+    const o = (tz === 'taipei' ? 480 : s.off) * 60;
+    const num = (v, f) => (v !== undefined && Number.isFinite(Number(v)) && f !== undefined ? Number(v) * f : null);
+    // 優先使用匯出 duration
+    const dur = num(w.duration, { min: 1, s: 1 / 60, hr: 60 }[w.durationUnit ?? 'min']) ?? (e.t - s.t) / 60;
+    const km = num(w.totalDistance, U.km[w.totalDistanceUnit]) ?? (w.stats.dist ? num(w.stats.dist.sum, U.km[w.stats.dist.unit]) : null);
+    const kcal = num(w.totalEnergyBurned, U.kcal[w.totalEnergyBurnedUnit]) ?? (w.stats.energy ? num(w.stats.energy.sum, U.kcal[w.stats.energy.unit]) : null);
+    workouts.push({ type, src: w.sourceName ?? '', start: s.t, off: o, day: Math.floor((s.t + o) / D), dur, km, kcal });
+  }
+
+  function summary(a) {
+    const d = parseTime((a.dateComponents ?? '') + ' 00:00:00 +0000');
+    if (!d) {
+      q.badTime++;
+      return;
+    }
+    stat('ActivitySummary', null, null, d.t);
+    const n = (x) => (x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
+    // 日期型摘要維持原日期
+    rings[Math.floor(d.t / D)] = {
+      move: n(a.activeEnergyBurned), moveGoal: n(a.activeEnergyBurnedGoal),
+      moveTime: n(a.appleMoveTime), moveTimeGoal: n(a.appleMoveTimeGoal),
+      exercise: n(a.appleExerciseTime), exerciseGoal: n(a.appleExerciseTimeGoal),
+      stand: n(a.appleStandHours), standGoal: n(a.appleStandHoursGoal),
+    };
   }
 
   return {
@@ -588,6 +721,22 @@ export function createAggregator(tz = 'record') {
         } else {
           record(parseAttrs(body));
         }
+      } else if (name === 'Workout') {
+        curWorkout = { ...parseAttrs(body), stats: {} };
+        if (self) {
+          workout(curWorkout);
+          curWorkout = null;
+        }
+      } else if (name === 'WorkoutStatistics' && curWorkout) {
+        // WorkoutStatistics 只用於該次運動
+        const a = parseAttrs(body);
+        if (/Distance/.test(a.type)) {
+          curWorkout.stats.dist ??= a;
+        } else if (/ActiveEnergyBurned/.test(a.type)) {
+          curWorkout.stats.energy = a;
+        }
+      } else if (name === 'ActivitySummary') {
+        summary(parseAttrs(body));
       } else if (name === 'Correlation') {
         if (!self) {
           inCorr++;
@@ -596,12 +745,6 @@ export function createAggregator(tz = 'record') {
         if (s && a.type) {
           stat(a.type, a.sourceName, null, s.t);
         }
-      } else if (name === 'Workout' || name === 'ActivitySummary') {
-        const a = parseAttrs(body);
-        const s = parseTime(a.startDate) ?? parseTime(a.dateComponents + ' 12:00:00 +0000');
-        if (s) {
-          stat(name, a.sourceName, null, s.t);
-        }
       } else if (name === 'ExportDate') {
         exportT = parseTime(parseAttrs(body).value);
       }
@@ -609,11 +752,23 @@ export function createAggregator(tz = 'record') {
     close(name) {
       if (name === 'Correlation') {
         inCorr = Math.max(0, inCorr - 1);
+      } else if (name === 'Workout' && curWorkout) {
+        workout(curWorkout);
+        curWorkout = null;
       }
     },
     records: () => q.records,
     finish() {
-      return { cum: finishCum(cum, q), sleep: finishSleep(sleep), types: finishTypes(types), quality: q, exportT };
+      const group = (map) => {
+        const out = {};
+        for (const [k, v] of map) {
+          const [type, d] = k.split('\u0001');
+          (out[type] ??= {})[d] = v;
+        }
+        return out;
+      };
+      seen.clear();
+      return { cum: finishCum(cum, q), sleep: finishSleep(sleep), meas: group(meas), events: group(events), workouts, rings, types: finishTypes(types), quality: q, exportT };
     },
   };
 }
@@ -685,7 +840,7 @@ function finishTypes(types) {
   return [...types].map(([type, s]) => ({
     type,
     name: CATALOG[type]?.name ?? null,
-    status: !CATALOG[type] ? 'unknown' : CATALOG[type].kind ? 'supported' : 'later',
+    status: CATALOG[type] ? 'supported' : 'unknown',
     n: s.n,
     first: s.first,
     last: s.last,
@@ -700,6 +855,106 @@ export async function analyze(blob, { tz = 'record', onProgress = () => {} } = {
   const entries = await readZipDirectory(blob);
   const main = pickMain(entries);
   const agg = createAggregator(tz);
+  await streamMain(blob, main, agg, onProgress);
+  onProgress({ phase: 'agg' });
+  const r = agg.finish();
+  return { ...r, tz, attachments: countAttachments(entries), mainName: main.name, mainBytes: main.us };
+}
+
+// 單日明細：重掃主檔，取出某類型在某日（睡眠為某晚）的原始紀錄與納入／排除原因
+export const SCAN_LIMIT = 20000;
+export async function scanDay(blob, { type, day, tz = 'record', pick = null }, onProgress = () => {}) {
+  const def = CATALOG[type] ?? { kind: 'unknown' };
+  const rows = [];
+  const keys = new Set();
+  let records = 0, inCorr = 0, truncated = false;
+  const handler = {
+    records: () => records,
+    close(name) {
+      if (name === 'Correlation') {
+        inCorr = Math.max(0, inCorr - 1);
+      }
+    },
+    open(name, body, self) {
+      if (name === 'Correlation' && !self) {
+        inCorr++;
+      }
+      if (name !== 'Record' || inCorr) {
+        return;
+      }
+      records++;
+      if (body.indexOf(type) < 0) {
+        return; // 快速略過其他類型
+      }
+      const a = parseAttrs(body);
+      if (a.type !== type) {
+        return;
+      }
+      const s = parseTime(a.startDate), e = a.endDate ? parseTime(a.endDate) : s;
+      if (!s || !e || e.t < s.t) {
+        return;
+      }
+      const o = (tz === 'taipei' ? 480 : s.off) * 60;
+      let ws, we;
+      if (def.kind === 'sleep') {
+        ws = (day - 1) * D + 43200 - o;
+        we = ws + D;
+      } else {
+        ws = day * D - o;
+        we = ws + D;
+      }
+      const overlaps = def.kind === 'sum' || def.kind === 'dur' || def.kind === 'sleep';
+      const inside = s.t >= ws && s.t < we;
+      if (!(inside || (overlaps && e.t > ws && s.t < we))) {
+        return;
+      }
+      if (rows.length >= SCAN_LIMIT) {
+        truncated = true;
+        return;
+      }
+      const src = a.sourceName || '（未標示來源）';
+      let value = null, part = null, status = '納入';
+      if (def.kind === 'sleep') {
+        value = SLEEP[a.value] ?? a.value;
+        if (!SLEEP[a.value]) {
+          status = '數值錯誤';
+        }
+      } else if (def.kind === 'dur') {
+        value = (e.t - s.t) / 60;
+      } else if (def.kind === 'event' || def.kind === 'unknown') {
+        value = a.value ?? null;
+      } else {
+        value = convert(def, a.unit, a.value);
+        if (value === undefined) {
+          status = '單位不支援';
+          value = null;
+        } else if (!Number.isFinite(value)) {
+          status = '數值錯誤';
+          value = null;
+        }
+      }
+      if ((def.kind === 'sum' || def.kind === 'dur') && value != null) {
+        const a2 = Math.max(s.t, ws), b2 = Math.min(e.t, we);
+        part = e.t === s.t ? value : (value * (b2 - a2)) / (e.t - s.t);
+      }
+      const key = [src, a.device, s.t, e.t, a.unit, a.value].join('\u0001');
+      if (status === '納入' && keys.has(key)) {
+        status = '重複';
+      }
+      keys.add(key);
+      if (status === '納入' && pick && pick !== src && (def.kind === 'sum' || def.kind === 'dur' || def.kind === 'sleep')) {
+        status = '非採用來源';
+      }
+      rows.push({ start: s.t, end: e.t, off: o, src, unit: a.unit ?? '', raw: a.value ?? '', value, part, status });
+    },
+  };
+  const entries = await readZipDirectory(blob);
+  await streamMain(blob, pickMain(entries), handler, onProgress);
+  rows.sort((x, y) => x.start - y.start || x.end - y.end);
+  return { rows, truncated };
+}
+
+async function streamMain(blob, main, agg, onProgress) {
   let root = 0; // 0=未見, 1=已開啟, 2=已關閉
   const scanner = createScanner(
     (name, body, self) => {
@@ -734,7 +989,4 @@ export async function analyze(blob, { tz = 'record', onProgress = () => {} } = {
   if (root !== 2) {
     throw new UserError('XML 內容中斷（缺少結尾 </HealthData>），結果不予顯示。');
   }
-  onProgress({ phase: 'agg' });
-  const r = agg.finish();
-  return { ...r, tz, attachments: countAttachments(entries), mainName: main.name, mainBytes: main.us };
 }

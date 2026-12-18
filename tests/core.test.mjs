@@ -1,8 +1,8 @@
 // 執行：node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, createScanner, parseAttrs, UserError } from '../js/core.js';
-import { cumSeries, sleepSeries, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets } from '../js/stats.js';
+import { analyze, scanDay, createScanner, parseAttrs, UserError } from '../js/core.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -173,4 +173,99 @@ test('期間工具：去年同期 2/29、7 日移動平均、週桶', () => {
   assert.equal(movingAvg7(s, 4), 2.5);
   const b = buckets(new Map(), parseDay('2026-06-03'), parseDay('2026-06-14'), 'week');
   assert.deepEqual(b.map((x) => [dayStr(x.k), x.partial]), [['2026-06-01', true], ['2026-06-08', false]]);
+});
+
+// ---------- 第二階段 ----------
+const Q = 'HKQuantityTypeIdentifier';
+const t = (d, hm) => `${d} ${hm}:00 +0800`;
+
+test('體脂率 22% 到 20%：以小數輸出換成百分數，差 2 個百分點', async () => {
+  const r = await one([
+    rec('BodyFatPercentage', 'Scale', t('2026-05-10', '08:00'), t('2026-05-10', '08:00'), 0.22, '%'),
+    rec('BodyFatPercentage', 'Scale', t('2026-06-10', '08:00'), t('2026-06-10', '08:00'), 0.2, '%'),
+  ].join('\n'));
+  const s = measSeries(r.meas[Q + 'BodyFatPercentage']);
+  const a = s.get(parseDay('2026-05-10')).v, b = s.get(parseDay('2026-06-10')).v;
+  assert.ok(Math.abs(a - 22) < 1e-9 && Math.abs(b - 20) < 1e-9);
+  const c = compare(b, a, true);
+  assert.ok(Math.abs(c.diff + 2) < 1e-9);
+  assert.equal(c.rel, null);
+  const fl = firstLast(s, parseDay('2026-05-01'), parseDay('2026-06-30'));
+  assert.deepEqual([fl.first.v.toFixed(0), fl.last.v.toFixed(0), fl.n], ['22', '20', 2]);
+});
+
+test('跑步 2 km/10 分 與 1 km/8 分：配速 6 分/km，距離不加入日常距離', async () => {
+  const r = await one([
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="10" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '07:00')}" endDate="${t('2026-06-01', '07:10')}">`,
+    '  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" sum="2" unit="km"/>',
+    '  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" sum="120" unit="kcal"/>',
+    ' </Workout>',
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="480" durationUnit="s" totalDistance="1000" totalDistanceUnit="m" sourceName="W" startDate="${t('2026-06-02', '07:00')}" endDate="${t('2026-06-02', '07:08')}"/>`,
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="30" durationUnit="min" sourceName="W" startDate="${t('2026-06-02', '20:00')}" endDate="${t('2026-06-02', '20:30')}"/>`,
+  ].join('\n'));
+  assert.equal(r.workouts.length, 3);
+  const runs = r.workouts.filter((w) => w.type === 'Running');
+  const s = workoutStats(runs);
+  assert.equal(s.pace, 6);
+  assert.equal(s.km, 3);
+  assert.equal(runs[0].kcal, 120);
+  assert.equal(r.cum[Q + 'DistanceWalkingRunning'], undefined);
+  assert.equal(workoutStats(r.workouts).pace, 6); // 無距離的瑜伽不影響配速
+});
+
+test('一般量測：同日先平均再等權、重複只計一次、lb 換 kg、華氏換攝氏', async () => {
+  const hr = (d, hm, v) => rec('HeartRate', 'W', t(d, hm), t(d, hm), v, 'count/min');
+  const r = await one([
+    hr('2026-06-01', '08:00', 60), hr('2026-06-01', '09:00', 80), hr('2026-06-01', '09:00', 80),
+    hr('2026-06-02', '08:00', 100),
+    rec('BodyMass', 'S', t('2026-06-01', '07:00'), t('2026-06-01', '07:00'), 100, 'lb'),
+    rec('AppleSleepingWristTemperature', 'W', t('2026-06-01', '03:00'), t('2026-06-01', '06:00'), 98.6, 'degF'),
+  ].join('\n'));
+  const s = measSeries(r.meas[Q + 'HeartRate']);
+  const d1 = s.get(parseDay('2026-06-01'));
+  assert.deepEqual([d1.v, d1.n, d1.min, d1.max], [70, 2, 60, 80]);
+  assert.equal(periodStats(s, parseDay('2026-06-01'), parseDay('2026-06-02')).mean, 85);
+  assert.equal(r.quality.dup, 1);
+  assert.ok(Math.abs(measSeries(r.meas[Q + 'BodyMass']).get(parseDay('2026-06-01')).v - 45.359237) < 1e-9);
+  assert.ok(Math.abs(measSeries(r.meas[Q + 'AppleSleepingWristTemperature']).get(parseDay('2026-06-01')).v - 37) < 1e-9);
+});
+
+test('事件、正念分鐘、音量取最高值', async () => {
+  const r = await one([
+    ` <Record type="HKCategoryTypeIdentifierHighHeartRateEvent" sourceName="W" startDate="${t('2026-06-01', '10:00')}" endDate="${t('2026-06-01', '10:10')}" value="HKCategoryValueNotApplicable"/>`,
+    ` <Record type="HKCategoryTypeIdentifierMindfulSession" sourceName="W" startDate="${t('2026-06-01', '21:00')}" endDate="${t('2026-06-01', '21:05')}" value="HKCategoryValueNotApplicable"/>`,
+    rec('HeadphoneAudioExposure', 'W', t('2026-06-01', '10:00'), t('2026-06-01', '10:30'), 70, 'dBASPL'),
+    rec('HeadphoneAudioExposure', 'W', t('2026-06-01', '11:00'), t('2026-06-01', '11:30'), 85, 'dBASPL'),
+  ].join('\n'));
+  assert.equal(eventSeries(r.events['HKCategoryTypeIdentifierHighHeartRateEvent']).get(parseDay('2026-06-01')).v, 1);
+  assert.equal(cumSeries(r.cum['HKCategoryTypeIdentifierMindfulSession']).get(parseDay('2026-06-01')).v, 5);
+  assert.equal(measSeries(r.meas[Q + 'HeadphoneAudioExposure'], true).get(parseDay('2026-06-01')).v, 85);
+});
+
+test('活動圓圈：分母限實績與正目標完整的日子', async () => {
+  const a = (d, m, mg, e, eg, s, sg) => ` <ActivitySummary dateComponents="${d}" activeEnergyBurned="${m}" activeEnergyBurnedGoal="${mg}" activeEnergyBurnedUnit="kcal" appleExerciseTime="${e}" appleExerciseTimeGoal="${eg}" appleStandHours="${s}" appleStandHoursGoal="${sg}"/>`;
+  const r = await one([a('2026-06-01', 500, 400, 40, 30, 12, 12), a('2026-06-02', 300, 400, 40, 30, 12, 12), a('2026-06-03', 300, 0, 10, 30, 13, 12)].join('\n'));
+  const s = ringStats(r.rings, parseDay('2026-06-01'), parseDay('2026-06-03'));
+  assert.deepEqual([s.move, s.exercise, s.stand, s.all], [[1, 2], [2, 3], [3, 3], [1, 2]]);
+});
+
+test('星期分布：平日與週末', () => {
+  const s = new Map([[parseDay('2026-06-01'), { v: 10 }], [parseDay('2026-06-06'), { v: 30 }]]); // 週一、週六
+  const w = weekdayStats(s, parseDay('2026-06-01'), parseDay('2026-06-07'));
+  assert.deepEqual([w.days[0], w.days[5], w.weekday, w.weekend], [10, 30, 10, 30]);
+});
+
+test('單日重掃：列出分攤、重複與非採用來源', async () => {
+  const w = rec('StepCount', 'Watch', t('2026-06-01', '08:00'), t('2026-06-01', '11:00'), 4000);
+  const zip = new Blob([buildZip([['a/export.xml', xmlDoc([
+    rec('StepCount', 'Phone', t('2026-06-01', '08:00'), t('2026-06-01', '10:00'), 3000), w, w,
+    rec('StepCount', 'Phone', t('2026-06-01', '23:50'), t('2026-06-02', '00:10'), 200),
+    rec('StepCount', 'Phone', t('2026-06-03', '08:00'), t('2026-06-03', '09:00'), 1),
+  ].join('\n'))]])]);
+  const { rows } = await scanDay(zip, { type: Q + 'StepCount', day: parseDay('2026-06-01'), pick: 'Watch' });
+  assert.deepEqual(rows.map((r) => [r.src, r.status, Math.round(r.part)]), [
+    ['Phone', '非採用來源', 3000], ['Watch', '納入', 4000], ['Watch', '重複', 4000], ['Phone', '非採用來源', 100],
+  ]);
+  const n = await scanDay(zip, { type: Q + 'StepCount', day: parseDay('2026-06-02') });
+  assert.equal(n.rows.length, 1);
 });

@@ -72,7 +72,8 @@
 
   <!-- 報表 -->
   <section id="report" aria-labelledby="repTitle" hidden>
-    <h2 id="repTitle" class="sr-only">總覽</h2>
+    <h2 id="repTitle" class="sr-only">健康報表</h2>
+    <nav id="tabs" class="tabs" role="tablist" aria-label="報表頁籤"></nav>
     <div class="period" role="group" aria-label="期間">
       <div class="quick" id="quick"></div>
       <label>起 <input type="date" id="pStart"></label>
@@ -86,9 +87,18 @@
         </select>
       </label>
       <label id="cmpCustomWrap" hidden>比較起日 <input type="date" id="cmpStart"></label>
+      <label>圖表粒度
+        <select id="tGran">
+          <option value="day">日</option>
+          <option value="week">週（週一起）</option>
+          <option value="month">月</option>
+        </select>
+      </label>
     </div>
     <div id="notes"></div>
 
+    <div id="panel" role="tabpanel" hidden></div>
+    <div id="overview" role="tabpanel">
     <h3>期間比較</h3>
     <div class="scroll"><table id="cmpTable" class="data"></table></div>
 
@@ -102,35 +112,34 @@
       <h3 id="detailTitle">趨勢與明細</h3>
       <div class="controls">
         <label>指標 <select id="tMetric"></select></label>
-        <label>粒度
-          <select id="tGran">
-            <option value="day">日</option>
-            <option value="week">週（週一起）</option>
-            <option value="month">月</option>
-          </select>
-        </label>
-        <label>來源 <select id="tSrc"></select></label>
       </div>
-      <figure class="chart">
-        <div id="chart" class="chartbox"></div>
-        <figcaption id="chartCap"></figcaption>
-      </figure>
-      <p id="formula" class="muted"></p>
-      <details>
-        <summary>資料表（每日採用來源與排除筆數）</summary>
-        <div class="scroll"><table id="dayTable" class="data"></table></div>
-      </details>
+      <div id="trend"></div>
     </section>
-
-    <h3>資料品質</h3>
-    <div class="scroll"><table id="quality" class="data"></table></div>
-
-    <details>
-      <summary>所有指標</summary>
-      <label>搜尋 <input type="search" id="typeSearch" placeholder="中文名稱、type、來源、單位"></label>
-      <div class="scroll"><table id="types" class="data"></table></div>
-    </details>
+    <section aria-labelledby="heatTitle">
+      <h3 id="heatTitle">每週熱圖與星期分布</h3>
+      <div id="heat"></div>
+    </section>
+    </div>
   </section>
+
+  <dialog id="dayDlg" aria-labelledby="dayTitle">
+    <div class="dlg-head">
+      <h2 id="dayTitle"></h2>
+      <button type="button" id="dayClose">關閉</button>
+    </div>
+    <div class="controls">
+      <label>日期 <input type="date" id="dayDate"></label>
+      <button type="button" id="dayPrev">前一天</button>
+      <button type="button" id="dayNext">後一天</button>
+    </div>
+    <div id="dayProg" hidden>
+      <p>重新掃描主檔以取得原始紀錄… <span id="dayProgText"></span></p>
+      <progress id="dayBar" max="100"></progress>
+      <button type="button" id="dayCancel">取消</button>
+    </div>
+    <p id="dayError" class="error" role="alert" hidden></p>
+    <div id="dayBody"></div>
+  </dialog>
 </main>
 <footer class="foot muted">本工具描述資料，不做診斷或因果推論；計算規則可能與 Apple「健康」App 顯示不同。</footer>
 </body>

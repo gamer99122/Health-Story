@@ -39,6 +39,103 @@ export function sleepSeries(nights, choice = 'auto') {
   return out;
 }
 
+// 一般量測：同日先算樣本平均（max 型取最高值），期間再以有效日等權平均
+export function measSeries(days, useMax = false) {
+  const out = new Map();
+  for (const [d, [n, sum, min, max, ft, fv, lt, lv]] of Object.entries(days ?? {})) {
+    out.set(+d, { v: useMax ? max : sum / n, n, min, max, first: { t: ft, v: fv }, last: { t: lt, v: lv } });
+  }
+  return out;
+}
+
+export function eventSeries(days) {
+  return new Map(Object.entries(days ?? {}).map(([d, c]) => [+d, { v: c, n: c }]));
+}
+
+// 期間首末值與筆數（低頻量測用）
+export function firstLast(series, start, end) {
+  let first = null, last = null, n = 0;
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      n += x.n ?? 1;
+      first ??= { d, ...(x.first ?? { v: x.v }) };
+      last = { d, ...(x.last ?? { v: x.v }) };
+    }
+  }
+  return { first, last, n };
+}
+
+// 運動：配速只用距離為正的場次，總分鐘除以總公里
+export function workoutStats(list) {
+  let dur = 0, km = 0, kcal = 0, paceMin = 0, paceKm = 0;
+  for (const w of list) {
+    dur += w.dur;
+    km += w.km ?? 0;
+    kcal += w.kcal ?? 0;
+    if (w.km > 0) {
+      paceMin += w.dur;
+      paceKm += w.km;
+    }
+  }
+  return { count: list.length, dur, km, kcal, pace: paceKm > 0 ? paceMin / paceKm : null };
+}
+
+// 活動圓圈：分母限實績存在且目標為正的日子
+export function ringStats(rings, start, end) {
+  const r = { move: [0, 0], exercise: [0, 0], stand: [0, 0], all: [0, 0], days: 0 };
+  for (let d = start; d <= end; d++) {
+    const x = rings?.[d];
+    if (!x) {
+      continue;
+    }
+    r.days++;
+    const useTime = !(x.moveGoal > 0) && x.moveTimeGoal > 0;
+    const pairs = {
+      move: useTime ? [x.moveTime, x.moveTimeGoal] : [x.move, x.moveGoal],
+      exercise: [x.exercise, x.exerciseGoal],
+      stand: [x.stand, x.standGoal],
+    };
+    let full = true, allMet = true;
+    for (const [k, [v, g]] of Object.entries(pairs)) {
+      if (v == null || !(g > 0)) {
+        full = false;
+        continue;
+      }
+      r[k][1]++;
+      if (v >= g) {
+        r[k][0]++;
+      } else {
+        allMet = false;
+      }
+    }
+    if (full) {
+      r.all[1]++;
+      if (allMet) {
+        r.all[0]++;
+      }
+    }
+  }
+  return r;
+}
+
+// 星期一至日平均、平日與週末平均（以有效日計）
+export function weekdayStats(series, start, end) {
+  const w = Array.from({ length: 7 }, () => [0, 0]);
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      w[weekday(d)][0] += x.v;
+      w[weekday(d)][1]++;
+    }
+  }
+  const mean = (arr) => {
+    const s = arr.reduce((a, [v, n]) => [a[0] + v, a[1] + n], [0, 0]);
+    return s[1] ? s[0] / s[1] : null;
+  };
+  return { days: w.map(([v, n]) => (n ? v / n : null)), counts: w.map((x) => x[1]), weekday: mean(w.slice(0, 5)), weekend: mean(w.slice(5)) };
+}
+
 export function sources(obj) {
   const s = new Set();
   for (const srcs of Object.values(obj ?? {})) {

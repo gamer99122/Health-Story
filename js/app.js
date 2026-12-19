@@ -2,6 +2,7 @@
 import { CATALOG, workoutName } from './core.js';
 import * as S from './stats.js';
 import { buildStories, versus, PLAIN } from './story.js';
+import { fitWindow, trendBuckets } from './trend.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs = {}, ...kids) {
@@ -47,6 +48,8 @@ const Q = 'HKQuantityTypeIdentifier', C = 'HKCategoryTypeIdentifier', SLEEP_TYPE
 const TABS = [
   ['story', '重點故事'],
   ['overview', '總覽'],
+  ['explore', '趨勢與比較'],
+  ['calendar', '健康日曆'],
   ['activity', '活動', ['StepCount', 'DistanceWalkingRunning', 'DistanceCycling', 'FlightsClimbed', 'ActiveEnergyBurned', 'BasalEnergyBurned', 'AppleExerciseTime', 'AppleStandTime'].map((x) => Q + x)],
   ['rings', '活動圓圈'],
   ['workouts', '運動'],
@@ -298,7 +301,7 @@ function initReport() {
     st.metric = avail[0]?.key;
   }
   // 依檔案內容啟用頁籤
-  const tabOn = { story: true, overview: true, all: true, rings: Object.keys(data.rings).length > 0, workouts: data.workouts.length > 0 };
+  const tabOn = { story: true, overview: true, explore: Number.isFinite(first), calendar: Number.isFinite(first), all: true, rings: Object.keys(data.rings).length > 0, workouts: data.workouts.length > 0 };
   $('tabs').append(...TABS.filter(([k, , types]) => tabOn[k] || types?.some((t) => hasData(METRICS.get(t)))).map(([k, label]) =>
     h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'data-tab': k, class: k === 'all' ? 'pro' : null, onclick: () => openTab(k) }, label)));
   if (!$('tab-' + st.tab)) {
@@ -360,7 +363,7 @@ function render() {
   if (st.tab === 'overview') {
     renderOverview();
   } else {
-    const fn = { story: storyPanel, rings: ringsPanel, workouts: workoutsPanel, all: allPanel }[st.tab];
+    const fn = { story: storyPanel, explore: explorePanel, calendar: calendarPanel, rings: ringsPanel, workouts: workoutsPanel, all: allPanel }[st.tab];
     $('panel').replaceChildren(...(fn ? fn() : metricsPanel(st.tab)));
   }
 }
@@ -859,37 +862,6 @@ function plainVersus(m, cur, prev) {
 const simpleGran = (s, e) => (e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day');
 const granLbl = (b, gran) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));
 
-function simpleChart(m, ser, s, e) {
-  const name = plainLabel(m);
-  if (['sum', 'dur', 'sleep', 'event'].includes(m.kind)) {
-    const gran = simpleGran(s, e), ev = m.kind === 'event';
-    return barChart(S.buckets(ser, s, e, gran).map((b) => {
-      const v = ev ? b.sum : b.n ? bval(m, b) : null;
-      return { label: granLbl(b, gran), v, text: v == null ? '' : fmt(m, v) };
-    }), `${name}，各時段${ev ? '次數' : m.kind === 'sleep' ? '一般一晚（中位數）' : '每天平均'}`);
-  }
-  let pts = [];
-  if (m.kind === 'max' && e - s > 31) {
-    // 「每日最高」型：每週取最大的一次，和上方「最大的一次」句子一致
-    pts = S.buckets(ser, s, e, 'week').filter((b) => b.n).map((b) => {
-      let v = -Infinity;
-      for (let d = b.from; d <= b.to; d++) {
-        v = Math.max(v, ser.get(d)?.v ?? -Infinity);
-      }
-      return { d: b.from, v, tip: `${md(b.from)} 那週最大` };
-    });
-  } else if (m.lowFreq || e - s <= 31) {
-    for (let d = s; d <= e; d++) {
-      if (ser.get(d)) {
-        pts.push({ d, v: ser.get(d).v });
-      }
-    }
-  } else {
-    pts = S.buckets(ser, s, e, 'week').filter((b) => b.n).map((b) => ({ d: b.from, v: b.v, tip: `${md(b.from)} 那週平均` }));
-  }
-  return pts.length ? pointLine(pts, s, e, (v) => fmt(m, v), `${name}的變化`) : h('p', { class: 'muted' }, `${whenText()}沒有紀錄。`);
-}
-
 // 每個指標區塊開頭的一句白話
 function leadText(m) {
   const { cur, prev } = rowStats(m);
@@ -972,27 +944,9 @@ function metricBody(m) {
   }
   out.push(h('div', { class: 'stats pro' }, items));
 
-  // 圖
-  const curB = S.buckets(ser, s, e, st.gran);
-  const useMax = m.kind === 'event' ? 'sum' : null;
-  if (useMax) {
-    for (const b of [curB]) {
-      b.forEach((x) => (x.v = x.n ? x.sum : null));
-    }
-  }
-  const prevB = cr ? S.buckets(ser, cr[0], cr[1], st.gran) : null;
-  if (useMax && prevB) {
-    prevB.forEach((x) => (x.v = x.n ? x.sum : null));
-  }
-  const ma = st.gran === 'day' && !m.lowFreq && m.kind !== 'event' ? curB.map((b) => S.movingAvg7(ser, b.k)) : null;
-  const box = h('div', { class: 'chartbox' });
-  const cap = `${m.label}，本期 ${fmtRange([s, e])}：${fmt(m, pval(m, cur))}（${cur.valid}／${cur.days} 天有資料）` +
-    (prev ? `；前期 ${fmtRange(cr)}：${fmt(m, pval(m, prev))}（${prev.valid}／${prev.days} 天）` : '') +
-    (cur.max && m.kind !== 'event' ? `；最高 ${fmtDay(cur.max.d)} ${fmt(m, cur.max.v)}。` : '。');
-  out.push(h('div', { class: 'simple-only' }, simpleChart(m, ser, s, e),
+  out.push(trendExplorer([m]));
+  out.push(h('div', { class: 'simple-only' },
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : m.tab === 'activity' || m.tab === 'heart' ? metricDetails(m, ser, s, e) : [])));
-  out.push(h('figure', { class: 'chart pro' }, box, h('figcaption', {}, cap)));
-  drawChart(box, curB, prevB, ma, m);
   if (m.kind === 'sleep') {
     out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)));
   }
@@ -1120,109 +1074,497 @@ function sleepExtras(ser, s, e) {
   return out;
 }
 
-// ---------- 趨勢圖（SVG，本期實線、前期虛線，依第幾個桶對齊） ----------
-function niceMax(v) {
-  if (!(v > 0)) {
-    return 1;
-  }
-  const p = 10 ** Math.floor(Math.log10(v));
-  return [1, 2, 2.5, 5, 10].find((k) => k * p >= v) * p;
-}
-function bucketLabel(b) {
-  const p = b.partial ? '（未滿）' : '';
-  return st.gran === 'day' ? fmtDay(b.k) : st.gran === 'week' ? `${fmtRange([b.from, b.to])} 週${p}` : `${b.k}${p}`;
-}
-function drawChart(box, curB, prevB, ma, m) {
-  const W = 720, H = 260, L = 64, R = 12, T = 12, B = 28;
-  const n = Math.max(curB.length, prevB?.length ?? 0);
-  const vals = [...curB, ...(prevB ?? [])].map((b) => b.v).concat(ma ?? []).filter((v) => v != null);
-  const lo = Math.min(0, ...vals);
-  const hr = m.kind === 'sleep' ? 60 : 1; // 睡眠刻度以小時取整
-  const max = niceMax((Math.max(0, ...vals) - lo) / hr) * hr + lo;
-  const x = (i) => L + (n <= 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
-  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (max - lo || 1));
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: '0', 'aria-label': `${m.label}趨勢圖，以方向鍵逐點查看數值` });
-  for (let k = 0; k <= 4; k++) {
-    const v = lo + ((max - lo) * k) / 4;
-    svg.append(sv('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
-    svg.append(sv('text', { class: 'axis', x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, m.kind === 'sleep' ? `${nf(1).format(v / 60)} 時` : nf(Math.abs(max - lo) < 10 ? 1 : 0).format(v)));
-  }
-  const step = Math.max(1, Math.ceil(curB.length / 6));
-  for (let i = 0; i < curB.length; i += step) {
-    const lbl = st.gran === 'month' ? curB[i].k : fmtDay(curB[i].from).slice(5);
-    svg.append(sv('text', { class: 'axis', x: x(i), y: H - 8, 'text-anchor': 'middle' }, lbl));
-  }
-  const line = (arr, cls) => {
-    let d = '';
-    arr.forEach((v, i) => {
-      if (v == null) {
-        return;
-      }
-      d += `${i && arr[i - 1] != null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
-      if ((i === 0 || arr[i - 1] == null) && arr[i + 1] == null && cls === 'cur') {
-        svg.append(sv('circle', { class: 'dot', cx: x(i), cy: y(v), r: 4 })); // 孤立點
-      }
-    });
-    if (d) {
-      svg.append(sv('path', { class: cls, d, pathLength: 1 })); // pathLength 供 CSS 描線動畫使用
+function explorerMetrics() {
+  const metrics = [...METRICS.values()].filter(hasData);
+  if (data.workouts.length) {
+    const counts = new Map(), minutes = new Map();
+    for (const w of data.workouts) {
+      counts.set(w.day, { v: (counts.get(w.day)?.v ?? 0) + 1 });
+      minutes.set(w.day, { v: (minutes.get(w.day)?.v ?? 0) + w.dur });
     }
-  };
-  if (prevB) {
-    line(prevB.map((b) => b.v), 'prev');
+    metrics.push({ key: 'workouts', label: '運動次數', kind: 'event', trendSeries: counts },
+      { key: 'workoutMinutes', label: '運動時間', kind: 'dur', unit: '分', digits: 0, trendSeries: minutes });
   }
-  if (ma) {
-    line(ma, 'ma');
-  }
-  line(curB.map((b) => b.v), 'cur');
-  const cross = sv('line', { class: 'cross', y1: T, y2: H - B, visibility: 'hidden' });
-  svg.append(cross);
-  const tip = h('div', { class: 'tip', hidden: true });
-  let idx = -1;
-  const showAt = (i) => {
-    idx = Math.max(0, Math.min(n - 1, i));
-    cross.setAttribute('x1', x(idx));
-    cross.setAttribute('x2', x(idx));
-    cross.setAttribute('visibility', 'visible');
-    const c = curB[idx], p = prevB?.[idx];
-    tip.replaceChildren(
-      h('div', {}, c ? `本期 ${bucketLabel(c)}：${fmt(m, c.v)}` : '本期：—'),
-      ma?.[idx] != null ? h('div', {}, `7 日平均：${fmt(m, ma[idx])}`) : null,
-      prevB ? h('div', {}, p ? `前期 ${bucketLabel(p)}：${fmt(m, p.v)}` : '前期：—') : null,
-    );
-    tip.hidden = false;
-    const r = svg.getBoundingClientRect(), br = box.getBoundingClientRect();
-    tip.style.left = `${Math.max(0, Math.min((x(idx) / W) * r.width + 12, r.width - 270))}px`;
-    tip.style.top = `${r.top - br.top + 8}px`;
-    say(tip.textContent);
-  };
-  const hide = () => {
-    cross.setAttribute('visibility', 'hidden');
-    tip.hidden = true;
-  };
-  svg.addEventListener('pointermove', (ev) => {
-    const r = svg.getBoundingClientRect();
-    const px = ((ev.clientX - r.left) / r.width) * W;
-    showAt(n <= 1 ? 0 : Math.round(((px - L) / (W - L - R)) * (n - 1)));
-  });
-  svg.addEventListener('pointerleave', hide);
-  svg.addEventListener('blur', hide);
-  svg.addEventListener('keydown', (ev) => {
-    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-      ev.preventDefault();
-      showAt(idx < 0 ? 0 : idx + (ev.key === 'ArrowRight' ? 1 : -1));
+  const sleep = metrics.find((m) => m.key === 'sleep');
+  if (sleep) {
+    for (const [key, label, field] of [['bed', '入睡時間', 'start'], ['wake', '起床時間', 'end']]) {
+      const trendSeries = new Map([...series(sleep)].filter(([, x]) => x[field] != null)
+        .map(([d, x]) => [d, { v: fromNoon(x[field], x.off) }]));
+      if (trendSeries.size) metrics.push({ key, label, kind: 'clock', trendSeries, dayMetric: sleep });
     }
-  });
-  const legend = h('div', { class: 'legend' },
-    h('span', {}, h('i'), whenText() + '（實線）'),
-    prevB ? h('span', {}, h('i', { class: 'prev' }), (cmpLabel() ?? '前期') + '（虛線）', h('span', { class: 'pro' }, '，依第幾個' + { day: '日', week: '週', month: '月' }[st.gran] + '對齊')) : null,
-    ma ? h('span', {}, h('i', { class: 'ma' }), '7 日移動平均') : null,
-    h('span', { class: 'pro' }, st.gran === 'day' ? '缺值處折線斷開' : '週／月為有紀錄日的' + (m.kind === 'event' ? '合計' : '平均') + '，未滿者於提示框標註'),
-  );
-  box.style.position = 'relative';
-  box.replaceChildren(legend, svg, tip);
+  }
+  const rings = new Map();
+  for (const key of Object.keys(data.rings)) {
+    const [done, valid] = S.ringStats(data.rings, +key, +key).all;
+    if (valid) rings.set(+key, { v: done });
+  }
+  if (rings.size) metrics.push({ key: 'rings', label: '三圈全達標', kind: 'event', unit: '天', trendSeries: rings });
+  return metrics;
+}
+const trendSeries = (m) => m.trendSeries ?? series(m);
+const trendValue = (m, v) => v == null ? '無紀錄' : m.kind === 'clock' ? clock(v) : m.key === 'rings' ? v + ' 天' : fmt(m, v);
+const action = (label, fn, attrs = {}) => h('button', { type: 'button', onclick: fn, ...attrs }, label);
+const optionList = (metrics) => metrics.map((m) => h('option', { value: m.key }, plainLabel(m)));
+
+function dailySummary(day, metrics) {
+  const preferred = [...new Map([...metrics, ...OVERVIEW.filter(hasData)].map((m) => [m.key, m])).values()];
+  const workouts = data.workouts.filter((w) => w.day === day);
+  return h('section', { class: 'day-summary', 'aria-label': '單日摘要' },
+    h('strong', {}, fmtDayW(day)),
+    h('ul', {}, preferred.map((m) => {
+      const value = trendSeries(m).get(day)?.v;
+      const detail = m.dayMetric ?? METRICS.get(m.key);
+      const label = plainLabel(m);
+      return h('li', {}, h('span', {}, label),
+        h('span', {}, trendValue(m, value)),
+        detail && value != null ? action('查看紀錄', () => openDay(detail, day), { 'aria-label': label + '，查看單日紀錄' }) : null);
+    })),
+    workouts.length ? h('ul', { class: 'facts', 'aria-label': '當日運動' },
+      workouts.map((w) => h('li', {}, workoutName(w.type) + ' ' + dur(w.dur)))) : null);
 }
 
-// ---------- 每週熱圖與星期分布 ----------
+function explorePanel() {
+  const metrics = explorerMetrics();
+  return [h('section', { class: 'metric' }, h('h3', {}, '趨勢與比較'),
+    metrics.length ? trendExplorer([metrics.find((m) => m.key === Q + 'StepCount') ?? metrics[0]], metrics)
+      : h('p', {}, '沒有可繪製趨勢的紀錄。'))];
+}
+
+function trendExplorer(initial, choices = null) {
+  const root = h('div', { class: 'trend-explorer' });
+  const plots = h('div'), controls = h('div', { class: 'trend-controls' });
+  const readout = h('div', { class: 'trend-readout' }), detail = h('div');
+  const dateLabel = h('strong', { class: 'trend-dates' });
+  const bounds = [Math.min(data.first, st.range[0]), Math.max(data.last, st.range[1])];
+  const latest = data.last;
+  const overview = sv('svg', { viewBox: '0 0 300 36', preserveAspectRatio: 'none', class: 'trend-overview', 'aria-hidden': 'true' });
+  let [start, end] = st.range, pinned = null, displayed, active = initial, updates = [], rows = [];
+  let compare = st.cmp !== 'off', average = false;
+  const goals = new Map();
+  const grain = h('select', { 'aria-label': '圖表時間粒度', onchange: repaint },
+    [['auto', '自動'], ['day', '日'], ['week', '週'], ['month', '月']].map(([value, label]) => h('option', { value }, label)));
+  grain.value = st.granAuto ? 'auto' : st.gran;
+  const move = (from, length) => {
+    [start, end] = fitWindow(bounds, from, length);
+    if (pinned != null && (pinned < start || pinned > end)) pinned = null;
+    repaint();
+  };
+  const span = () => end - start + 1;
+  const zoom = (ratio, anchor = 0.5) => {
+    const rounded = ratio > 1 ? Math.ceil(span() * ratio) : Math.floor(span() * ratio);
+    const length = Math.max(1, Math.min(bounds[1] - bounds[0] + 1, rounded));
+    move(start + (span() - length) * anchor, length);
+  };
+  const slider = (label, isStart) => h('input', { type: 'range', 'aria-label': label,
+    onchange: (e) => {
+      const day = +e.target.value;
+      if (isStart) move(day, end - day + 1);
+      else move(start, day - start + 1);
+    } });
+  const from = slider('圖表起日', true), to = slider('圖表迄日', false);
+  const presets = h('div', { class: 'trend-controls' });
+  if (choices) {
+    const groups = [
+      ['睡眠與恢復', ['sleep', Q + 'RestingHeartRate', Q + 'HeartRateVariabilitySDNN']],
+      ['運動與活動', ['workoutMinutes', Q + 'ActiveEnergyBurned', Q + 'StepCount']],
+      ['體重變化', [Q + 'BodyMass', Q + 'BodyFatPercentage', Q + 'ActiveEnergyBurned']],
+      ['作息規律', ['bed', 'wake', 'sleep']],
+    ];
+    presets.append(h('label', {}, '分析主題 ', h('select', { onchange: (e) => {
+      const group = groups.find(([name]) => name === e.target.value);
+      if (!group) return;
+      active = group[1].flatMap((key) => choices.filter((m) => m.key === key));
+      refreshChoices();
+      repaint();
+    } }, h('option', { value: '' }, '自訂'), groups.filter(([, keys]) => choices.some((m) => keys.includes(m.key)))
+      .map(([label]) => h('option', { value: label }, label)))));
+  }
+  const chosen = h('div', { class: 'trend-controls' });
+  function refreshChoices() {
+    if (!choices) return;
+    const remaining = choices.filter((m) => !active.includes(m));
+    chosen.replaceChildren(...active.map((m, i) => h('span', { class: 'trend-chip' }, plainLabel(m),
+      i > 0 ? action('↑', (e) => {
+        [active[i - 1], active[i]] = [active[i], active[i - 1]];
+        const label = e.currentTarget.getAttribute('aria-label');
+        refreshChoices();
+        repaint();
+        [...chosen.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label)?.focus();
+      }, { 'aria-label': '向上移動' + plainLabel(m) }) : null,
+      active.length > 1 ? action('×', () => {
+        active = active.filter((item) => item !== m);
+        refreshChoices();
+        repaint();
+        chosen.querySelector('button,select')?.focus();
+      }, { 'aria-label': '移除' + plainLabel(m) }) : null)),
+    remaining.length ? h('select', { 'aria-label': '新增比較指標', onchange: (e) => {
+      const m = remaining.find((item) => item.key === e.target.value);
+      if (m) active = [...active, m];
+      refreshChoices();
+      repaint();
+      chosen.querySelector('select,button')?.focus();
+    } }, h('option', { value: '' }, '新增指標'), optionList(remaining)) : null);
+  }
+  function show(day, commit = false) {
+    if (!commit && day === displayed) return;
+    displayed = day;
+    if (commit) pinned = day;
+    updates.forEach((update) => update(day));
+    if (day == null) {
+      readout.textContent = '選取圖上日期以查看數值。';
+      detail.replaceChildren();
+      return;
+    }
+    const bucket = rows[0].current.find((b) => b.from <= day && day <= b.to);
+    readout.replaceChildren(h('strong', {}, bucket.from === bucket.to ? fmtDayW(day) : fmtRange([bucket.from, bucket.to])),
+      ...rows.map(({ m, current, previous }) => {
+        const i = current.findIndex((b) => b.from <= day && day <= b.to);
+        const b = current[i], p = previous?.[i];
+        return h('span', {}, plainLabel(m) + ' ' + trendValue(m, b.v) + (b.days > 1 ? '（' + b.n + '/' + b.days + ' 天）' : ''),
+          p ? '｜比較 ' + fmtRange([p.from, p.to]) + ' ' + trendValue(m, p.v) : '');
+      }));
+    if (!commit) return;
+    detail.replaceChildren(h('div', { class: 'trend-controls' },
+      bucket.from === bucket.to ? null : action('放大這段期間', () => {
+        grain.value = 'day';
+        move(bucket.from, bucket.days);
+        plots.querySelector('svg')?.focus();
+      }),
+      action('取消選取', () => {
+        show(null, true);
+        plots.querySelector('svg')?.focus();
+      })),
+      ...(bucket.from === bucket.to ? [dailySummary(day, active)] : []));
+  }
+  function repaint() {
+    const g = grain.value === 'auto' ? simpleGran(start, end) : grain.value;
+    const cr = compare ? S.compareRange(st.cmp === 'off' ? 'prev' : st.cmp, start, end, st.cmpStart) : null;
+    dateLabel.textContent = fmtRange([start, end]);
+    for (const [input, min, max, day] of [[from, bounds[0], end, start], [to, start, bounds[1], end]]) {
+      input.min = min;
+      input.max = max;
+      input.value = day;
+      input.setAttribute('aria-valuetext', fmtDay(day));
+    }
+    const width = 300 / (bounds[1] - bounds[0] + 1);
+    const window = sv('rect', { class: 'trend-selection', x: (start - bounds[0]) * width, y: 0, width: span() * width, height: 36 });
+    const mini = trendBuckets(trendSeries(active[0]), ...bounds, simpleGran(...bounds), active[0].kind);
+    const max = Math.max(1, ...mini.map((b) => Math.abs(b.v ?? 0)));
+    overview.replaceChildren(window, ...mini.filter((b) => b.v != null).map((b) => {
+      const height = Math.max(1, Math.abs(b.v) / max * 30);
+      return sv('rect', { class: 'trend-bar', x: (b.from - bounds[0]) * width, y: 34 - height,
+        width: (b.to - b.from + 1) * width * 0.8, height });
+    }));
+    rows = active.map((m) => {
+      const ser = trendSeries(m);
+      const current = trendBuckets(ser, start, end, g, m.kind);
+      const previous = cr ? trendBuckets(ser, ...cr, g, m.kind) : null;
+      const smoothing = average && g === 'day' && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq
+        ? current.map((b) => S.movingAvg7(ser, b.from)) : null;
+      return { m, current, previous, smoothing };
+    });
+    updates = [];
+    plots.replaceChildren(...rows.map(({ m, current, previous, smoothing }, index) => {
+      const goal = goals.get(m.key);
+      const { svg, select, fraction } = trendPlot(m, current, previous, smoothing, goal);
+      const focusPlot = () => plots.querySelectorAll('svg')[index]?.focus({ preventScroll: true });
+      trendGestures(svg, fraction, current, {
+        preview: (day) => show(day),
+        leave: () => show(pinned),
+        pick: (day) => show(day, true),
+        pan: (delta) => move(start - delta * span(), span()),
+        zoom: (ratio, anchor) => zoom(ratio, anchor),
+      });
+      const valid = current.filter((b) => b.v != null);
+      const values = valid.map((b) => b.v);
+      const agg = m.kind === 'clock' ? S.median(values) : pval(m, S.periodStats(trendSeries(m), start, end));
+      const selection = h('span', { class: 'trend-value' });
+      updates.push((day) => {
+        select(day);
+        const b = day == null ? null : current.find((b) => b.from <= day && day <= b.to);
+        selection.textContent = b ? ' · 選取 ' + trendValue(m, b.v) : m.unit ? ' · ' + m.unit : '';
+      });
+      const caption = h('figcaption', {}, h('strong', {}, plainLabel(m) + ' ' + trendValue(m, agg)), selection,
+        values.length ? '｜區間最低 ' + trendValue(m, Math.min(...values)) + '｜最高 ' + trendValue(m, Math.max(...values)) : '',
+        h('small', {}, ['日', '週', '月'][['day', 'week', 'month'].indexOf(g)] + '資料 · ' +
+          ({ sum: '有紀錄日的日均', dur: '有紀錄日的日均', event: '合計', sleep: '每晚中位數', clock: '中位時間（睡眠結束日）', max: '最高值' }[m.kind] ?? '有紀錄日的日均'),
+          cr ? ' · 虛線按區間順序比較 ' + fmtRange(cr) : '', smoothing ? ' · 7 日移動平均' : '',
+          m.key === Q + 'HeartRate' ? ' · 直線為最低至最高，圓點為平均' : '',
+          m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 橘線為最近七個區間的移動中位數' : ''));
+      const input = ['sum', 'dur'].includes(m.kind) ? h('label', { class: 'trend-goal' }, '每日目標（' + m.unit + '） ',
+        h('input', { type: 'number', min: 0, step: 'any', value: goal ?? '', onchange: (e) => {
+          const value = e.target.valueAsNumber;
+          if (Number.isFinite(value) && value > 0) goals.set(m.key, value);
+          else goals.delete(m.key);
+          repaint();
+          plots.querySelectorAll('figure')[index]?.querySelector('input')?.focus({ preventScroll: true });
+        } })) : null;
+      svg.addEventListener('keydown', (e) => {
+        const i = current.findIndex((b) => pinned != null && b.from <= pinned && pinned <= b.to);
+        if (e.key === 'Escape') {
+          show(null, true);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const next = i < 0 ? current.length - 1 : Math.max(0, Math.min(current.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)));
+          show(current[next].from, true);
+        } else if (e.key === '+' || e.key === '-') {
+          zoom(e.key === '+' ? 0.5 : 2);
+          focusPlot();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          show(current[i < 0 ? current.length - 1 : i].from, true);
+        } else return;
+        e.preventDefault();
+        say(readout.textContent);
+      });
+      return h('figure', { class: 'trend-plot' }, caption, svg, input);
+    }));
+    show(pinned, true);
+  }
+  const check = (label, checked, changed) => h('label', {}, h('input', { type: 'checkbox', checked,
+    onchange: (e) => { changed(e.target.checked); repaint(); } }), ' ' + label);
+  controls.append(...[7, 30, 90, 365].map((days) => action(days + ' 天', () => move(end - days + 1, days))),
+    action('全部', () => move(data.first, Math.max(1, data.last - data.first + 1))),
+    action('最新', () => move(latest - span() + 1, span())),
+    action('←', () => move(start - span(), span()), { 'aria-label': '上一段期間' }),
+    action('→', () => move(start + span(), span()), { 'aria-label': '下一段期間' }),
+    action('＋', () => zoom(0.5), { 'aria-label': '放大時間範圍' }),
+    action('－', () => zoom(2), { 'aria-label': '縮小時間範圍' }), grain);
+  const dialog = h('dialog', { class: 'trend-dialog', 'aria-label': '放大圖表' });
+  const full = action('放大圖表', async () => {
+    if (dialog.open) {
+      dialog.close();
+      return;
+    }
+    try {
+      if (document.fullscreenElement === root) await document.exitFullscreen();
+      else if (document.fullscreenEnabled) await root.requestFullscreen();
+      else throw new Error('Fullscreen unavailable');
+    } catch {
+      root.before(dialog);
+      dialog.append(root);
+      dialog.showModal();
+      full.textContent = '縮回圖表';
+      full.focus();
+    }
+  });
+  dialog.addEventListener('close', () => {
+    dialog.before(root);
+    dialog.remove();
+    full.textContent = '放大圖表';
+    full.focus();
+  });
+  root.addEventListener('fullscreenchange', () => {
+    full.textContent = document.fullscreenElement === root ? '離開全螢幕' : '放大圖表';
+  });
+  overview.addEventListener('click', (e) => {
+    const rect = overview.getBoundingClientRect();
+    const target = bounds[0] + (e.clientX - rect.left) / rect.width * (bounds[1] - bounds[0] + 1);
+    move(target - (span() - 1) / 2, span());
+  });
+  root.append(presets, chosen, controls,
+    h('div', { class: 'trend-controls' }, dateLabel, check('比較期間', compare, (value) => { compare = value; }),
+      check('7 日移動平均（日圖）', average, (value) => { average = value; }), full),
+    overview, h('div', { class: 'trend-navigator' }, h('label', {}, '起日 ', from), h('label', {}, '迄日 ', to)),
+    h('small', { class: 'muted' }, '點選固定日期，拖曳平移。按住 Shift 並滾動或用雙指縮放。鍵盤可用方向鍵與 ＋／－。'),
+    plots, readout, detail);
+  refreshChoices();
+  repaint();
+  return root;
+}
+
+function trendPlot(m, current, previous, smoothing, goal) {
+  const W = 460, H = 172, left = 48, right = 438, top = 12, bottom = 142;
+  const n = Math.max(current.length, previous?.length ?? 0);
+  const bars = ['sum', 'dur', 'event'].includes(m.kind);
+  const range = m.key === Q + 'HeartRate';
+  const points = m.lowFreq || m.key === Q + 'HeartRateVariabilitySDNN';
+  const values = [...current, ...(previous ?? [])].flatMap((b) => range ? [b.low, b.high] : [b.v])
+    .concat(smoothing ?? [], goal ?? []).filter((v) => v != null);
+  let lo = Math.min(...values, ...(bars || !values.length ? [0] : []));
+  let hi = Math.max(...values, ...(bars || !values.length ? [0] : []));
+  if (lo === hi) {
+    if (!bars) lo -= 1;
+    hi += 1;
+  }
+  const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+  const step = (right - left) / n;
+  const x = (i) => left + (i + 0.5) * step;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'group',
+    'aria-label': plainLabel(m) + '趨勢圖，使用方向鍵選取日期' });
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3, py = y(v);
+    const tick = m.kind === 'clock' ? clock(v) : m.kind === 'sleep' ? nf(1).format(v / 60) + '時' : nf(hi - lo < 20 ? 1 : 0).format(v);
+    svg.append(sv('line', { class: 'trend-grid', x1: left, x2: right, y1: py, y2: py }),
+      sv('text', { x: left - 5, y: py + 4, 'text-anchor': 'end' }, tick));
+  }
+  const labelEvery = Math.max(1, Math.ceil(current.length / 5));
+  current.forEach((b, i) => {
+    if (i % labelEvery === 0) {
+      const label = typeof b.k === 'string' ? b.k : md(b.from);
+      svg.append(sv('text', { x: Math.max(28, Math.min(W - 30, x(i))), y: H - 8, 'text-anchor': 'middle' }, label));
+    }
+  });
+  function drawLine(values, cls, dots = false) {
+    let path = '';
+    values.forEach((v, i) => {
+      if (v == null) return;
+      path += (i && values[i - 1] != null ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(v).toFixed(2);
+      if (dots || (values[i - 1] == null && values[i + 1] == null)) {
+        svg.append(sv('circle', { class: cls, cx: x(i), cy: y(v), r: 2.3 }));
+      }
+    });
+    if (path && !dots) svg.append(sv('path', { class: cls, d: path }));
+  }
+  if (bars) {
+    const width = Math.min(28, step * 0.74);
+    current.forEach(({ v }, i) => {
+      if (v == null) return;
+      svg.append(sv('rect', { class: 'trend-bar', x: x(i) - width / 2, y: Math.min(y(0), y(v)), width, height: Math.max(1, Math.abs(y(0) - y(v))), rx: 1 }));
+    });
+  } else {
+    if (range) current.forEach(({ low, high }, i) => {
+      if (low != null) svg.append(sv('line', { class: 'trend-range', x1: x(i), x2: x(i), y1: y(low), y2: y(high) }));
+    });
+    const medians = m.key === Q + 'HeartRateVariabilitySDNN' ? current.map((_, i) => {
+      const window = current.slice(Math.max(0, i - 6), i + 1).map((b) => b.v).filter((v) => v != null);
+      return window.length >= 3 ? S.median(window) : null;
+    }) : null;
+    if (medians) drawLine(medians, 'trend-average');
+    drawLine(current.map((b) => b.v), 'trend-current', points || range);
+  }
+  if (previous) drawLine(previous.map((b) => b.v), 'trend-previous');
+  if (smoothing) drawLine(smoothing, 'trend-average');
+  if (goal != null) svg.append(sv('line', { class: 'trend-goal-line', x1: left, x2: right, y1: y(goal), y2: y(goal) }));
+  const cursor = sv('line', { class: 'trend-cursor', y1: top, y2: bottom, visibility: 'hidden' });
+  svg.append(cursor);
+  return { svg, select: (day) => {
+    const i = current.findIndex((b) => day != null && b.from <= day && day <= b.to);
+    cursor.setAttribute('visibility', i < 0 ? 'hidden' : 'visible');
+    if (i >= 0) {
+      cursor.setAttribute('x1', x(i));
+      cursor.setAttribute('x2', x(i));
+    }
+  }, fraction: (clientX) => {
+    const screen = svg.getScreenCTM();
+    const plotX = (clientX - screen.e) / screen.a;
+    return Math.max(0, Math.min(1, (plotX - left) / (right - left)));
+  } };
+}
+
+function trendGestures(svg, fraction, buckets, actions) {
+  const pointers = new Map();
+  let origin = null, pinch = null;
+  const dayAt = (x) => buckets[Math.min(buckets.length - 1, Math.floor(fraction(x) * buckets.length))].from;
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || pointers.size >= 2) return;
+    svg.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, e.clientX);
+    if (pointers.size === 1) origin = e.clientX;
+    if (pointers.size === 2) {
+      const [a, b] = pointers.values();
+      const distance = Math.max(8, Math.abs(a - b));
+      pinch = { distance, ratio: 1, anchor: fraction((a + b) / 2) };
+    }
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (pointers.has(e.pointerId)) {
+      pointers.set(e.pointerId, e.clientX);
+      if (pointers.size === 2) {
+        const [a, b] = pointers.values();
+        pinch.ratio = pinch.distance / Math.max(8, Math.abs(a - b));
+      }
+    } else if (!pointers.size && e.pointerType === 'mouse') actions.preview(dayAt(e.clientX));
+  });
+  svg.addEventListener('pointerup', (e) => {
+    if (!pointers.delete(e.pointerId) || pointers.size) return;
+    if (pinch) actions.zoom(pinch.ratio, pinch.anchor);
+    else if (Math.abs(e.clientX - origin) > 8) actions.pan((e.clientX - origin) / svg.getBoundingClientRect().width);
+    else actions.pick(dayAt(e.clientX));
+    pinch = null;
+  });
+  svg.addEventListener('pointercancel', () => {
+    pointers.clear();
+    pinch = null;
+  });
+  svg.addEventListener('pointerleave', () => {
+    if (!pointers.size) actions.leave();
+  });
+  svg.addEventListener('wheel', (e) => {
+    if (!e.shiftKey && !e.ctrlKey) return;
+    e.preventDefault();
+    actions.zoom(e.deltaY > 0 ? 1.25 : 0.8, fraction(e.clientX));
+  }, { passive: false });
+}
+
+function calendarPanel() {
+  const metrics = explorerMetrics();
+  if (!metrics.length) return [h('p', {}, '沒有可顯示在日曆的紀錄。')];
+  const grid = h('div', { class: 'health-calendar' }), detail = h('div'), title = h('strong');
+  let metric = metrics.find((m) => m.key === Q + 'StepCount') ?? metrics[0];
+  let [year, month] = S.dayStr(Math.max(data.first, Math.min(data.last, st.range[1]))).split('-').map(Number);
+  let yearly = false, selected = null;
+  const metricSelect = h('select', { 'aria-label': '日曆指標', onchange: (e) => {
+    metric = metrics.find((m) => m.key === e.target.value);
+    refresh();
+  } }, optionList(metrics));
+  metricSelect.value = metric.key;
+  const shift = (dir) => {
+    const date = new Date(Date.UTC(year + (yearly ? dir : 0), month - 1 + (yearly ? 0 : dir), 1));
+    year = date.getUTCFullYear();
+    month = date.getUTCMonth() + 1;
+    selected = null;
+    refresh();
+  };
+  const range = h('select', { 'aria-label': '日曆檢視', onchange: (e) => {
+    yearly = e.target.value === 'year';
+    refresh();
+  } }, h('option', { value: 'month' }, '月檢視'), h('option', { value: 'year' }, '年檢視'));
+  const previous = action('←', () => shift(-1), { 'aria-label': '往前翻頁' });
+  const next = action('→', () => shift(1), { 'aria-label': '往後翻頁' });
+  function refresh() {
+    const ser = trendSeries(metric);
+    const first = Math.floor(Date.UTC(year, yearly ? 0 : month - 1, 1) / (S.D * 1000));
+    const last = Math.floor(Date.UTC(year, yearly ? 12 : month, 1) / (S.D * 1000)) - 1;
+    const bounds = [...ser].filter(([day]) => day >= first && day <= last).map(([, x]) => x.v).sort((a, b) => a - b);
+    const scale = (v) => bounds[0] === bounds.at(-1) ? 2 : [0.2, 0.4, 0.6, 0.8].filter((q) => v > bounds[Math.floor(q * (bounds.length - 1))]).length;
+    const monthGrid = (number) => {
+      const first = Math.floor(Date.UTC(year, number - 1, 1) / (S.D * 1000));
+      const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+      return h('section', { class: 'health-month', 'aria-label': number + ' 月' },
+        yearly ? h('h4', {}, action(number + ' 月', () => {
+          month = number;
+          yearly = false;
+          range.value = 'month';
+          refresh();
+          grid.querySelector('button')?.focus();
+        })) : null,
+        h('div', { class: 'health-days' }, [...'一二三四五六日'].map((d) => h('span', { 'aria-hidden': 'true' }, d)),
+          Array.from({ length: S.weekday(first) }, () => h('span')),
+          Array.from({ length: days }, (_, i) => {
+            const day = first + i, value = ser.get(day)?.v;
+            const label = fmtDayW(day) + '，' + trendValue(metric, value);
+            return action(i + 1, (e) => {
+              selected = day;
+              grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+              e.currentTarget.setAttribute('aria-pressed', 'true');
+              detail.replaceChildren(dailySummary(day, [metric]));
+            }, { class: value == null ? 'health-empty' : 'health-level-' + scale(value),
+              title: label, 'aria-label': label, 'aria-pressed': String(selected === day) });
+          })));
+    };
+    title.textContent = year + ' 年' + (yearly ? '' : ' ' + month + ' 月');
+    previous.disabled = first <= data.first;
+    next.disabled = last >= data.last;
+    grid.replaceChildren(...(yearly ? Array.from({ length: 12 }, (_, i) => monthGrid(i + 1)) : [monthGrid(month)]));
+    detail.replaceChildren(...(selected == null ? [] : [dailySummary(selected, [metric])]));
+  }
+  refresh();
+  return [h('section', { class: 'metric' }, h('h3', {}, '健康日曆'),
+    h('div', { class: 'trend-controls' }, metricSelect, range, previous, title, next),
+    h('div', { class: 'health-legend' }, h('span', {}, '少'), [0, 1, 2, 3, 4].map((i) => h('i', { class: 'health-level-' + i })),
+      h('span', {}, '多'), h('i', { class: 'health-empty' }), h('span', {}, '無紀錄')),
+    grid, detail)];
+}
+
 function heatBlock(m) {
   const ser = series(m);
   let [s, e] = st.range;

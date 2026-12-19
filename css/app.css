@@ -223,3 +223,50 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .chartbox .cell { animation: fade .5s ease-out both; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) { .chartbox .prev { stroke: GrayText; } .chartbox .cur, .chartbox .ma { stroke: CanvasText; } }
+.trend-explorer { min-width: 0; display: grid; gap: 10px; }
+.trend-explorer:fullscreen { overflow: auto; background: var(--surface); padding: 16px; align-content: start; }
+.trend-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: var(--surface); color: var(--ink); }
+.trend-controls, .trend-navigator { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.trend-controls button, .trend-controls select { min-height: 40px; }
+.trend-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); padding: 4px 8px; border-radius: 8px; }
+.trend-chip button { min-height: 32px; padding: 0 8px; }
+.trend-navigator label { display: flex; flex: 1 1 150px; align-items: center; gap: 6px; }
+.trend-navigator input { min-width: 0; flex: 1; padding: 0; accent-color: var(--s1); }
+.trend-overview { width: 100%; height: 36px; display: block; cursor: pointer; background: var(--page); }
+.trend-selection { fill: var(--s1); opacity: .22; }
+.trend-plot { margin: 0 0 10px; padding: 8px 4px; border-top: 1px solid var(--line); }
+.trend-plot figcaption small { display: block; color: var(--ink2); }
+.trend-plot svg { display: block; width: 100%; max-height: 310px; aspect-ratio: 460 / 172; touch-action: pan-y; cursor: crosshair; }
+.trend-plot text { fill: var(--ink2); font-size: 12px; }
+.trend-grid { stroke: var(--line); }
+.trend-bar { fill: var(--s1); }
+.trend-current, .trend-average, .trend-previous, .trend-goal-line, .trend-range, .trend-cursor { fill: none; stroke: var(--s1); stroke-width: 1.6; }
+.trend-range { opacity: .55; }
+.trend-previous { stroke: var(--ink); stroke-dasharray: 4 3; }
+.trend-average { stroke: var(--s2); }
+.trend-goal-line { stroke: var(--s3); stroke-dasharray: 3 3; }
+.trend-cursor { stroke: var(--ink2); pointer-events: none; }
+.trend-goal input { width: 7em; }
+.trend-readout { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0; }
+.day-summary { border-top: 1px solid var(--line); padding-top: 8px; }
+.day-summary ul { margin: 4px 0; padding: 0; list-style: none; }
+.day-summary li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 4px 0; }
+.day-summary li > span:first-child { min-width: 9em; }
+.health-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 16px; }
+.health-month { max-width: 440px; }
+.health-month h4 { margin: 4px 0; }
+.health-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.health-days button { color: var(--ink); border-color: transparent; padding: 2px; min-height: 38px; }
+.health-days button[aria-pressed="true"] { outline: 3px solid var(--focus); outline-offset: -3px; }
+.health-empty { background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--line) 4px 5px); }
+.health-level-0 { background: color-mix(in srgb, var(--s1) 12%, var(--surface)); }
+.health-level-1 { background: color-mix(in srgb, var(--s1) 22%, var(--surface)); }
+.health-level-2 { background: color-mix(in srgb, var(--s1) 33%, var(--surface)); }
+.health-level-3 { background: color-mix(in srgb, var(--s1) 44%, var(--surface)); }
+.health-level-4 { background: color-mix(in srgb, var(--s1) 56%, var(--surface)); }
+.health-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0; }
+.health-legend i { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); }
+@media (max-width: 600px) {
+  .trend-controls button, .health-days button { min-height: 44px; }
+  .trend-plot text { font-size: 14px; }
+}

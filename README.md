@@ -72,9 +72,9 @@
 
 ES module 與 Worker 不能從 `file://` 開啟，必須經由 HTTP 提供。
 
-最簡單的方式是雙擊 `start.bat`（需安裝 Node.js）：它會在 http://localhost:8080/ 啟動伺服器，並用預設瀏覽器開啟網頁。網頁全部關閉約 5 秒後伺服器會自動停止；重新整理不會中斷。只要命令視窗還開著，服務就還在跑。
+最簡單的方式是雙擊 `start.bat`（需安裝 Node.js）：它會在 http://localhost:8080/ 啟動伺服器，並用預設瀏覽器開啟網頁。服務只跟命令視窗綁在一起：關閉命令視窗（或按 Ctrl+C）就會停止，關閉網頁不會。
 
-也可以手動啟動（不會自動停止，按 Ctrl+C 結束）：
+也可以手動啟動（同樣按 Ctrl+C 結束）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080

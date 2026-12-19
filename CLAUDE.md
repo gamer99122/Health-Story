@@ -14,8 +14,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 node --test                                         # 全部測試（自動找 tests/*.test.mjs；不要寫成 `node --test tests/`，會失敗）
 node --test tests/core.test.mjs                     # 單一檔案
 node --test --test-name-pattern="分攤"               # 依測試名稱篩選
-start.bat                                           # 本機啟動 http://localhost:8080/，網頁全關約 5 秒後自動停止
-powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080   # 不自動停止的伺服器
+start.bat                                           # 本機啟動 http://localhost:8080/，關閉 cmd 視窗即停止
+powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080   # PowerShell 版伺服器
 node tools/demo.mjs C:\temp\demo.zip                # 產生約 18 個月的虛構展示 ZIP，用來試介面
 node tools/synth.mjs C:\temp\synthetic.zip 1200     # 產生約 1.2 GB XML 的合成大檔
 node tools/bench.mjs C:\temp\synthetic.zip          # 用同一套解析程式量測耗時與記憶體

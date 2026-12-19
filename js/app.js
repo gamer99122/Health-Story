@@ -61,13 +61,27 @@ const TABS = [
   ['life', '生活與環境', [Q + 'DietaryWater', C + 'MindfulSession', Q + 'TimeInDaylight', Q + 'EnvironmentalAudioExposure', Q + 'HeadphoneAudioExposure', C + 'AudioExposureEvent', C + 'EnvironmentalAudioExposureEvent', C + 'HeadphoneAudioExposureEvent']],
   ['all', '所有指標'],
 ];
+// 指標顏色（顏色跟著指標，不依排名）。總覽八項各自固定，其餘在同一頁籤內依序輪流。
+const SLOTS = ['s1', 's3', 's2', 's7', 's6', 's5', 's4', 's8'];
+const COLOR_FIX = {
+  [Q + 'StepCount']: 's1', [Q + 'ActiveEnergyBurned']: 's8', [Q + 'AppleExerciseTime']: 's6', sleep: 's7',
+  [Q + 'RestingHeartRate']: 's5', [Q + 'HeartRateVariabilitySDNN']: 's2', [Q + 'BodyMass']: 's4', [Q + 'VO2Max']: 's3', [Q + 'HeartRate']: 's8',
+};
+const tint = (el, color) => {
+  if (color) {
+    el.style.setProperty('--c', color);
+  } else {
+    el.style.removeProperty('--c');
+  }
+  return el;
+};
 const METRICS = new Map();
 for (const [tab, , types = []] of TABS) {
-  for (const type of types) {
+  for (const [i, type] of types.entries()) {
     const def = type === 'sleep' ? { name: '睡眠', kind: 'sleep', unit: '', digits: 0 } : CATALOG[type];
     const k = def.kind;
     const label = k === 'sleep' ? '每晚睡眠' : k === 'sum' || k === 'dur' ? '日均' + def.name : k === 'event' ? def.name + '（次數）' : k === 'max' ? def.name + '（每日最高）' : def.name;
-    METRICS.set(type, { ...def, key: type, type, tab, label });
+    METRICS.set(type, { ...def, key: type, type, tab, label, color: `var(--${COLOR_FIX[type] ?? SLOTS[i % SLOTS.length]})` });
   }
 }
 const OVERVIEW = [Q + 'StepCount', Q + 'ActiveEnergyBurned', Q + 'AppleExerciseTime', 'sleep', Q + 'RestingHeartRate', Q + 'HeartRateVariabilitySDNN', Q + 'BodyMass', Q + 'VO2Max'].map((k) => METRICS.get(k));
@@ -413,14 +427,14 @@ function renderOverview() {
   $('cards').replaceChildren(...rows.map(({ m, ser, cur, prev, c, low }) => {
     const fl = m.lowFreq ? S.firstLast(ser, s, e) : null;
     const n = fl ? (fl.n ? `${fl.n} 筆，最近 ${fmtDay(fl.last.d)}` : '本期無量測') : `有資料 ${cur.valid}／${cur.days} 天${hasSrc(m) && m.kind !== 'sleep' && cur.valid ? `，合計 ${fmt(m, cur.total)}` : ''}`;
-    return h('button', { type: 'button', class: 'card', 'aria-label': `${m.label}，前往${TABS.find((t) => t[0] === m.tab)[1]}頁籤`, onclick: () => openTab(m.tab, m.key) },
+    return tint(h('button', { type: 'button', class: 'card', 'aria-label': `${m.label}，前往${TABS.find((t) => t[0] === m.tab)[1]}頁籤`, onclick: () => openTab(m.tab, m.key) },
       h('div', { class: 'k' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
       h('div', { class: 'v' }, fmt(m, pval(m, cur))),
       h('div', { class: 'd pro' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
       cr ? h('div', { class: 'd simple-only' }, plainVersus(m, pval(m, cur), prev?.valid ? pval(m, prev) : null)) : null,
       spark(m, ser, s, e),
       h('div', { class: 'n muted' }, n + (low ? '，⚠ 資料不足' : '')),
-    );
+    ), m.color);
   }));
   if (!rows.length) {
     $('cards').replaceChildren(h('p', {}, '優先指標都沒有資料，其他項目請見各頁籤或「所有指標」。'));
@@ -438,6 +452,8 @@ function renderOverview() {
   $('tMetric').value = st.metric ?? '';
   $('trend').replaceChildren(...(m ? metricBody(m) : []));
   $('heat').replaceChildren(...(m ? heatBlock(m) : []));
+  tint($('trend'), m?.color);
+  tint($('heat'), m?.color);
 }
 
 // 小圖縱軸留白：至少涵蓋數值 ±5%，避免小變化被放大成大起伏（走勢小圖與點線圖共用）
@@ -462,8 +478,8 @@ function spark(m, ser, s, e) {
 }
 
 // 達標率長條：文字已寫出比例，長條只輔助
-const meter = (label, [a, b]) => {
-  const bar = h('span');
+const meter = (label, [a, b], color) => {
+  const bar = tint(h('span'), color);
   bar.style.width = b ? `${(a / b) * 100}%` : '0';
   return h('div', { class: 'meter-row' }, h('span', {}, label), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
 };
@@ -513,7 +529,8 @@ function sleepSimple(ser, s, e) {
       list.push(ser.get(d));
     }
   }
-  const stages = [['deep', '深睡'], ['core', '核心'], ['rem', 'REM'], ['awake', '夜裡醒來']].map(([k, n]) => ({ label: n, v: S.median(list.map((x) => x[k])) }));
+  const stageColor = { deep: 'var(--s7)', core: 'var(--s1)', rem: 'var(--s5)', awake: 'var(--s2)' }; // 與堆疊圖相同
+  const stages = [['deep', '深睡'], ['core', '核心'], ['rem', 'REM'], ['awake', '夜裡醒來']].map(([k, n]) => ({ label: n, v: S.median(list.map((x) => x[k])), color: stageColor[k] }));
   if (stages.some((x) => x.v > 0)) {
     out.push(h('p', { class: 'chart-title' }, '一般一晚的組成'),
       h('p', { class: 'about' }, '手錶把睡著的時間分成幾種階段：深睡、核心（較淺的睡眠）、REM（多半在作夢的階段）；「夜裡醒來」是中途短暫醒著的時間。'),
@@ -598,7 +615,7 @@ function sleepBar(bed, wake) {
   for (const [v, t] of [[360, '18:00'], [720, '00:00'], [1080, '06:00'], [1440, '12:00']]) {
     svg.append(sv('text', { class: 'axis', x: x(v), y: H - 4, 'text-anchor': v === 360 ? 'start' : v === 1440 ? 'end' : 'middle' }, t));
   }
-  return svg;
+  return tint(svg, METRICS.get('sleep').color);
 }
 
 function dashTiles(s, e, cr) {
@@ -608,7 +625,7 @@ function dashTiles(s, e, cr) {
     const r = S.ringStats(data.rings, s, e);
     out.push(h('section', { class: 'tile' }, h('h3', {}, '活動圓圈達標'),
       h('div', { class: 'big' }, r.all[1] ? `${r.all[0]} 天` : '無完整資料', h('small', {}, r.all[1] ? ` 三圈全達／${r.all[1]} 天` : '')),
-      meter('活動', r.move), meter('運動', r.exercise), meter('站立', r.stand),
+      meter('活動', r.move, 'var(--s8)'), meter('運動', r.exercise, 'var(--s3)'), meter('站立', r.stand, 'var(--s1)'),
       go('rings', '看活動圓圈 →')));
   }
   if (data.workouts.length) {
@@ -762,7 +779,7 @@ function ringsSimple(s, e) {
     chart: h('div', {},
       ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']]),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
-      barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數')),
+      tint(barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'), 'var(--s3)')),
   };
 }
 
@@ -786,14 +803,14 @@ function storyPanel() {
   if (stp) {
     const w = S.weekdayStats(stp.ser, s, e);
     ctx.steps = { valid: stp.cur.valid, mean: stp.cur.mean, prev: stp.prevV, best: stp.cur.max && { date: md(stp.cur.max.d), v: stp.cur.max.v }, weekday: w.weekday, weekend: w.weekend };
-    charts.steps = barChart(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數');
+    charts.steps = tint(barChart(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數'), METRICS.get(Q + 'StepCount').color);
     links.steps = 'activity';
   }
   const slp = stat('sleep');
   if (slp) {
     const sc = S.sleepClock(slp.ser, s, e);
     ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake) };
-    charts.sleep = barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）');
+    charts.sleep = tint(barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
     links.sleep = 'sleep';
   }
   const inR = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b);
@@ -806,7 +823,7 @@ function storyPanel() {
     }
     const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
     ctx.workouts = { count: wos.length, prev: cr && data.workouts.some((w) => w.day >= cr[0] && w.day <= cr[1]) ? inR(cr[0], cr[1]).length : null, dur: S.workoutStats(wos).dur, topName: workoutName(top), topCount: counts[top] };
-    charts.workouts = barChart(S.buckets(perDay, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b.sum : 0, text: `${b.n ? b.sum : 0} 次` })), '各時段運動次數');
+    charts.workouts = tint(barChart(S.buckets(perDay, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b.sum : 0, text: `${b.n ? b.sum : 0} 次` })), '各時段運動次數'), 'var(--s2)');
     links.workouts = 'workouts';
   }
   const rhr = stat(Q + 'RestingHeartRate');
@@ -814,7 +831,7 @@ function storyPanel() {
     ctx.rhr = { valid: rhr.cur.valid, mean: rhr.cur.mean, prev: rhr.prevV };
     // 每天都有，點太密；改取每週平均
     const wk = S.buckets(rhr.ser, s, e, 'week').filter((b) => b.n).map((b) => ({ d: b.from, v: b.v, tip: `${md(b.from)} 那週平均` }));
-    charts.rhr = pointLine(wk, s, e, (v) => `${nf(0).format(v)} 下`, '每週平均安靜時心跳');
+    charts.rhr = tint(pointLine(wk, s, e, (v) => `${nf(0).format(v)} 下`, '每週平均安靜時心跳'), METRICS.get(Q + 'RestingHeartRate').color);
     links.rhr = 'heart';
   }
   const wt = METRICS.get(Q + 'BodyMass');
@@ -828,7 +845,7 @@ function storyPanel() {
           pts.push({ d, v: series(wt).get(d).v });
         }
       }
-      charts.weight = pointLine(pts, s, e, (v) => fmt(wt, v), '每次量測的體重');
+      charts.weight = tint(pointLine(pts, s, e, (v) => fmt(wt, v), '每次量測的體重'), wt.color);
       links.weight = 'body';
     }
   }
@@ -882,10 +899,10 @@ function leadText(m) {
 // ---------- 指標區塊（總覽趨勢與各頁籤共用） ----------
 function metricsPanel(tab) {
   const ms = TABS.find((t) => t[0] === tab)[2].map((k) => METRICS.get(k)).filter(hasData);
-  return ms.map((m) => h('section', { class: 'metric', id: 'm-' + m.key, 'aria-labelledby': 'h-' + m.key },
+  return ms.map((m) => tint(h('section', { class: 'metric', id: 'm-' + m.key, 'aria-labelledby': 'h-' + m.key },
     h('h3', { id: 'h-' + m.key, tabindex: '-1' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
     plainOf(m) ? h('p', { class: 'about simple-only' }, plainOf(m).about) : null,
-    h('p', { class: 'lead' }, leadText(m)), ...metricBody(m)));
+    h('p', { class: 'lead' }, leadText(m)), ...metricBody(m)), m.color));
 }
 
 function metricBody(m) {
@@ -1011,6 +1028,14 @@ function dayTable(m, ser, s, e) {
   return table(cols, rows);
 }
 
+// 座標軸上限取「好看的數字」（1、2、2.5、5、10 乘以 10 的次方）；12cad54 誤刪，睡眠頁分期堆疊圖需要
+function niceMax(v) {
+  if (!(v > 0)) {
+    return 1;
+  }
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].find((k) => k * p >= v) * p;
+}
 function sleepExtras(ser, s, e) {
   const nights = [];
   for (let d = s; d <= e; d++) {
@@ -1318,7 +1343,7 @@ function trendExplorer(initial, choices = null) {
         e.preventDefault();
         say(readout.textContent);
       });
-      return h('figure', { class: 'trend-plot' }, caption, svg, input);
+      return tint(h('figure', { class: 'trend-plot' }, caption, svg, input), m.color);
     }));
     show(pinned, true);
   }
@@ -1502,11 +1527,13 @@ function calendarPanel() {
   const metrics = explorerMetrics();
   if (!metrics.length) return [h('p', {}, '沒有可顯示在日曆的紀錄。')];
   const grid = h('div', { class: 'health-calendar' }), detail = h('div'), title = h('strong');
+  const section = h('section', { class: 'metric' });
   let metric = metrics.find((m) => m.key === Q + 'StepCount') ?? metrics[0];
   let [year, month] = S.dayStr(Math.max(data.first, Math.min(data.last, st.range[1]))).split('-').map(Number);
   let yearly = false, selected = null;
   const metricSelect = h('select', { 'aria-label': '日曆指標', onchange: (e) => {
     metric = metrics.find((m) => m.key === e.target.value);
+    tint(section, metric.color);
     refresh();
   } }, optionList(metrics));
   metricSelect.value = metric.key;
@@ -1561,11 +1588,12 @@ function calendarPanel() {
     detail.replaceChildren(...(selected == null ? [] : [dailySummary(selected, [metric])]));
   }
   refresh();
-  return [h('section', { class: 'metric' }, h('h3', {}, '健康日曆'),
+  section.append(h('h3', {}, '健康日曆'),
     h('div', { class: 'trend-controls' }, metricSelect, range, previous, title, next),
     h('div', { class: 'health-legend' }, h('span', {}, '少'), [0, 1, 2, 3, 4].map((i) => h('i', { class: 'health-level-' + i })),
       h('span', {}, '多'), h('i', { class: 'health-empty' }), h('span', {}, '無紀錄')),
-    grid, detail)];
+    grid, detail);
+  return [tint(section, metric.color)];
 }
 
 function heatBlock(m) {
@@ -2142,7 +2170,7 @@ function dayCurve(rows, m, ws) {
       svg.append(c);
     }
   }
-  return h('figure', { class: 'chart' }, h('div', { class: 'chartbox' }, svg), h('figcaption', {}, `當日曲線（依開始時間，${m.unit || '無單位'}），最低 ${fmt(m, lo)}、最高 ${fmt(m, hi)}。`));
+  return tint(h('figure', { class: 'chart' }, h('div', { class: 'chartbox' }, svg), h('figcaption', {}, `當日曲線（依開始時間，${m.unit || '無單位'}），最低 ${fmt(m, lo)}、最高 ${fmt(m, hi)}。`)), m.color);
 }
 
 function sleepTimeline(rows, ws) {

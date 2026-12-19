@@ -665,6 +665,9 @@ function hbars(items, aria) {
     const bar = h('i');
     bar.style.left = '0';
     bar.style.width = `${((x.v ?? 0) / max) * 100}%`;
+    if (x.color) {
+      bar.style.setProperty('--bar', x.color);
+    }
     return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${x.label}：${x.text || '無紀錄'}` },
       h('span', { class: 'dlab', title: x.label }, x.label), h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, x.text));
   }));
@@ -1669,7 +1672,7 @@ function workoutsSimple(all, types, s, e, gran) {
     bySlot[slots.findIndex(([, a, b]) => hh >= a && hh < b)]++;
   }
   out.push(h('p', { class: 'chart-title' }, '星期幾運動'),
-    hbars([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], text: `${byWd[i]} 次` })), '星期幾運動的次數'),
+    hbars([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], color: i >= 5 ? 'var(--s2)' : null, text: `${byWd[i]} 次` })), '星期幾運動的次數（週六、週日為橘色）'),
     h('p', { class: 'chart-title' }, `幾點開始運動（${slots.map(([n, a, b]) => `${n} ${a % 24}–${b % 24}`).join('、')} 點）`),
     hbars(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次` })), '各時段開始運動的次數'));
 
@@ -1686,6 +1689,11 @@ function workoutsSimple(all, types, s, e, gran) {
   return out;
 }
 
+// 運動類型的固定顏色（依類型，不依排名；沒列出的類型用灰色）
+const TYPE_COLOR = {
+  Running: 'var(--s1)', Cycling: 'var(--s2)', Walking: 'var(--s3)', TraditionalStrengthTraining: 'var(--s4)', FunctionalStrengthTraining: 'var(--s5)',
+  Hiking: 'var(--s6)', Swimming: 'var(--s7)', HighIntensityIntervalTraining: 'var(--s8)',
+};
 // ---------- 運動心率與區間 ----------
 const maxHrInfo = () => (st.maxHr ? { v: st.maxHr, basis: '你自己設定的值' } : S.defaultMaxHr(data.age, data.workouts));
 // 標籤只放編號（欄寬有限）；各區間的 bpm 範圍列在 mxNote
@@ -1714,16 +1722,17 @@ function hrTotals(list, mx) {
 }
 const timeBars = (items, aria) => {
   const tot = items.reduce((a, x) => a + x.sec, 0) || 1;
-  return hbars(items.map((x) => ({ label: x.label, v: x.sec, text: `${hrSec(x.sec)}（${nf(0).format((x.sec / tot) * 100)}%）` })), aria);
+  return hbars(items.map((x) => ({ label: x.label, v: x.sec, color: x.color, text: `${hrSec(x.sec)}（${nf(0).format((x.sec / tot) * 100)}%）` })), aria);
 };
-const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: zoneName(i), sec })), aria);
+const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: zoneName(i), sec, color: `var(--z${i})` })), aria);
 
 // ---------- 配速區間 ----------
 // 絕對分段（每 30 秒／1 分／2 分一格，依範圍自動選），不需要使用者設定；只處理跑步、步行、健行
 const PACE_TYPES = ['Running', 'Walking', 'Hiking'];
 function paceBars(list, aria) {
   const hists = list.map((w) => w.pace.hist), width = S.paceWidth(hists);
-  return timeBars(S.paceBands(hists, width).map((b) => ({ label: `${S.paceStr(b.from)}–${S.paceStr(b.to)}`, sec: b.sec })), aria);
+  const bands = S.paceBands(hists, width);
+  return timeBars(bands.map((b, i) => ({ label: `${S.paceStr(b.from)}–${S.paceStr(b.to)}`, sec: b.sec, color: `color-mix(in srgb, var(--ramp-b) ${bands.length > 1 ? Math.round((1 - i / (bands.length - 1)) * 100) : 100}%, var(--ramp-a))` })), aria);
 }
 const paceNote = '配速區間：以運動時間內的步行跑步距離紀錄逐段計算（時長 ÷ 距離，單位 分:秒／km），只用與該次運動同來源的紀錄；停頓與慢於 30 分／km 的段落不計。每格寬度依配速範圍自動選 30 秒、1 分或 2 分。';
 // 簡單模式：每種有資料的類型各一組
@@ -1757,6 +1766,13 @@ function hrCurve(w, mx) {
     svg.append(sv('line', { class: 'grid', x1: L, x2: W - R, y1: y(b), y2: y(b) }), sv('text', { class: 'axis', x: L - 6, y: y(b) + 4, 'text-anchor': 'end' }, b));
   }
   if (mx) {
+    const edges = [-Infinity, ...S.HR_CUTS.map((c) => c * mx), Infinity];
+    for (let i = 0; i < 6; i++) {
+      const top = Math.min(hi, edges[i + 1]), bottom = Math.max(lo, edges[i]);
+      if (top > bottom) {
+        svg.append(sv('rect', { class: `zb z${i}`, x: L, width: W - L - R, y: y(top), height: y(bottom) - y(top) }));
+      }
+    }
     S.HR_CUTS.forEach((c, i) => {
       const b = c * mx;
       if (b > lo && b < hi) {
@@ -1766,7 +1782,7 @@ function hrCurve(w, mx) {
   }
   // 空段（暫停或沒有紀錄）直接跨過去連線
   const d = v.flatMap((b, i) => (b == null ? [] : [[x((i + 0.5) * step), y(b)]])).map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join('');
-  svg.append(sv('path', { class: 'cur', d, pathLength: 1 }));
+  svg.append(sv('path', { class: 'cur hrline', d, pathLength: 1 }));
   for (const f of [0, 0.5, 1]) {
     svg.append(sv('text', { class: 'axis', x: x(total * f), y: H - 6, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, `${Math.round((total * f) / 60)} 分`));
   }
@@ -1884,7 +1900,7 @@ function workoutsPanel() {
     h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, workouts: { count: all.length, prev: prevAll, dur: S.workoutStats(all).dur, topName: types[0] && workoutName(types[0]), topCount: byType[types[0]] } })[0]?.text ?? `${whenText()}沒有運動紀錄。`),
     all.length ? [
       h('p', { class: 'chart-title' }, '各種運動的次數'),
-      hbars(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], text: `${byType[t]} 次` })), '各種運動的次數'),
+      hbars(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], color: TYPE_COLOR[t] ?? 'var(--ink2)', text: `${byType[t]} 次` })), '各種運動的次數'),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動次數' : gran === 'week' ? '每週運動次數' : '每天運動次數'),
       barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
       ...workoutsSimple(all, types, s, e, gran),

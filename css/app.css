@@ -1,11 +1,17 @@
 :root {
   --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e3e3e3;
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --focus: #1757ac; --warn-bg: #fff6e0;
+  /* 其餘類別色（依序 s4–s8）；心率區間用 s1、s3、s4、s5、s7，已用驗證腳本確認相鄰兩色在淺色與深色模式都分得開 */
+  --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --z0: #b5b5b5; --z1: var(--s1); --z2: var(--s3); --z3: var(--s4); --z4: var(--s5); --z5: var(--s7);
+  --ramp-a: #84b9f3; --ramp-b: #0f4a96; /* 配速：慢（淺）→ 快（深） */
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #383838;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --focus: #84b9f3; --warn-bg: #3a2f12; }
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --focus: #84b9f3; --warn-bg: #3a2f12;
+    --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --z0: #5a5a5a; --ramp-a: #1757ac; --ramp-b: #9dc8f7; /* 深色底：快＝較亮 */ }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -128,7 +134,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .dlab, .dtick span { color: var(--ink2); font-size: .85rem; }
 .dval { font-size: .85rem; text-align: right; }
 .dtrack { position: relative; height: .8rem; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: linear-gradient(90deg, transparent calc(28.57% - .5px), var(--line) 0 calc(28.57% + .5px), transparent 0 calc(71.43% - .5px), var(--line) 0 calc(71.43% + .5px), transparent 0); } /* 00:00、06:00 */
-.dtrack i { position: absolute; top: 0; bottom: 0; background: var(--s1); border-radius: 4px; transform-origin: left; animation: grow-x .6s cubic-bezier(.3,.7,.4,1) both; }
+.dtrack i { position: absolute; top: 0; bottom: 0; background: var(--bar, var(--s1)); border-radius: 4px; transform-origin: left; animation: grow-x .6s cubic-bezier(.3,.7,.4,1) both; }
 .dtrack.range, .dtrack.bar { background: none; border: 0; }
 .dtrack.bar { height: 1rem; }
 .dtrack.range i { background: color-mix(in srgb, var(--s1) 45%, transparent); }
@@ -281,3 +287,9 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
   .trend-controls button, .health-days button { min-height: 44px; }
   .trend-plot text { font-size: 14px; }
 }
+
+/* 心率曲線的區間底色與曲線 */
+.chartbox .zb { opacity: .16; }
+.chartbox .zb.z0 { fill: var(--z0); } .chartbox .zb.z1 { fill: var(--z1); } .chartbox .zb.z2 { fill: var(--z2); }
+.chartbox .zb.z3 { fill: var(--z3); } .chartbox .zb.z4 { fill: var(--z4); } .chartbox .zb.z5 { fill: var(--z5); }
+.chartbox .hrline { stroke: var(--ink); }

@@ -117,7 +117,7 @@ function show(id) {
   $('bar').hidden = id !== 'report';
 }
 // ---------- 本機保存（瀏覽器 IndexedDB，只存分析後的統計結果，不存 ZIP、不上傳） ----------
-const SAVE_V = 2; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
+const SAVE_V = 3; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
 function store(mode, fn) {
   return new Promise((ok, no) => {
     const open = indexedDB.open('health-report', 1);
@@ -661,12 +661,12 @@ const md = (d) => {
 // 類別少、每項都要標數值時用的橫條清單（HTML 排版，手機上數值不會互相重疊）
 function hbars(items, aria) {
   const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
-  return h('div', { class: 'diary story-chart', role: 'list', 'aria-label': aria }, items.map((x) => {
+  return h('div', { class: 'diary hb story-chart', role: 'list', 'aria-label': aria }, items.map((x) => {
     const bar = h('i');
     bar.style.left = '0';
     bar.style.width = `${((x.v ?? 0) / max) * 100}%`;
     return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${x.label}：${x.text || '無紀錄'}` },
-      h('span', { class: 'dlab' }, x.label), h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, x.text));
+      h('span', { class: 'dlab', title: x.label }, x.label), h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, x.text));
   }));
 }
 
@@ -1712,10 +1712,38 @@ function hrTotals(list, mx) {
   }
   return { n, avg: w8 ? sum / w8 : null, max, zones, zoneTotal: zones.reduce((a, x) => a + x, 0) };
 }
-const zoneBars = (zones, mx, aria) => {
-  const tot = zones.reduce((a, x) => a + x, 0) || 1;
-  return hbars(zones.map((x, i) => ({ label: zoneName(i), v: x, text: `${hrSec(x)}（${nf(0).format((x / tot) * 100)}%）` })), aria);
+const timeBars = (items, aria) => {
+  const tot = items.reduce((a, x) => a + x.sec, 0) || 1;
+  return hbars(items.map((x) => ({ label: x.label, v: x.sec, text: `${hrSec(x.sec)}（${nf(0).format((x.sec / tot) * 100)}%）` })), aria);
 };
+const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: zoneName(i), sec })), aria);
+
+// ---------- 配速區間 ----------
+// 絕對分段（每 30 秒／1 分／2 分一格，依範圍自動選），不需要使用者設定；只處理跑步、步行、健行
+const PACE_TYPES = ['Running', 'Walking', 'Hiking'];
+function paceBars(list, aria) {
+  const hists = list.map((w) => w.pace.hist), width = S.paceWidth(hists);
+  return timeBars(S.paceBands(hists, width).map((b) => ({ label: `${S.paceStr(b.from)}–${S.paceStr(b.to)}`, sec: b.sec })), aria);
+}
+const paceNote = '配速區間：以運動時間內的步行跑步距離紀錄逐段計算（時長 ÷ 距離，單位 分:秒／km），只用與該次運動同來源的紀錄；停頓與慢於 30 分／km 的段落不計。每格寬度依配速範圍自動選 30 秒、1 分或 2 分。';
+// 簡單模式：每種有資料的類型各一組
+function paceSimple(all) {
+  return PACE_TYPES.flatMap((t) => {
+    const list = all.filter((w) => w.type === t && w.pace);
+    return list.length ? [h('p', { class: 'chart-title' }, `${workoutName(t)}的配速區間（${list.length} 次，每格是每公里花的時間）`), paceBars(list, `${workoutName(t)}各配速區間的時間`)] : [];
+  });
+}
+// 專業模式：類型篩選選到跑步／步行／健行時顯示該類型；選「全部類型」時各類型分開顯示
+function pacePro(cur) {
+  const types = PACE_TYPES.filter((t) => (st.wType === 'all' || st.wType === t) && cur.some((w) => w.type === t && w.pace));
+  if (!types.length) {
+    return st.wType === 'all' || PACE_TYPES.includes(st.wType) ? [h('p', { class: 'muted' }, '本期沒有可計算配速區間的跑步、步行或健行（需要運動時間內的距離紀錄）。')] : [];
+  }
+  return [...types.flatMap((t) => {
+    const list = cur.filter((w) => w.type === t && w.pace);
+    return [h('p', { class: 'chart-title' }, `${workoutName(t)}的配速區間（${list.length} 次）`), paceBars(list, `本期${workoutName(t)}各配速區間的時間`)];
+  }), h('p', { class: 'muted' }, paceNote)];
+}
 // 單次運動的心率曲線（每個點是一小段時間的平均），虛線標出區間界線
 function hrCurve(w, mx) {
   const { step, v } = w.hr.curve;
@@ -1780,18 +1808,31 @@ function hrPro(cur) {
   if (mx && t.zoneTotal) {
     out.push(h('p', { class: 'chart-title' }, `本期各心率區間的時間（${list.length} 次運動）`), zoneBars(t.zones, mx.v, '本期運動時心率落在各區間的時間'), h('p', { class: 'muted' }, mxNote(mx) + '每筆心率紀錄算到下一筆為止（最多 60 秒），並截在運動結束前；同一次運動優先使用與運動同來源的紀錄。'));
   }
-  const pick = list.filter((w) => w.hr.curve).sort((a, b) => b.start - a.start).slice(0, 100);
-  if (pick.length) {
-    const sel = h('select', { 'aria-label': '選擇一次運動', onchange: () => {
-      st.wPick = Number(sel.value);
-      render();
-    } }, pick.map((w) => h('option', { value: w.start }, `${localTime(w.start, w.off)} ${workoutName(w.type)} ${dur(w.dur)}`)));
-    const w = pick.find((x) => x.start === st.wPick) ?? pick[0];
-    sel.value = w.start;
-    out.push(h('p', { class: 'chart-title' }, '單次運動的心率'), h('div', { class: 'controls' }, h('label', {}, '運動 ', sel)), hrCurve(w, mx?.v));
+  return out;
+}
+
+// 單次運動：選一次看心率曲線、心率區間與配速區間
+function onePro(cur) {
+  const pick = cur.filter((w) => w.hr?.curve || w.pace).sort((x, y) => y.start - x.start).slice(0, 100);
+  if (!pick.length) {
+    return [];
+  }
+  const mx = maxHrInfo();
+  const sel = h('select', { 'aria-label': '選擇一次運動', onchange: () => {
+    st.wPick = Number(sel.value);
+    render();
+  } }, pick.map((w) => h('option', { value: w.start }, `${localTime(w.start, w.off)} ${workoutName(w.type)} ${dur(w.dur)}`)));
+  const w = pick.find((x) => x.start === st.wPick) ?? pick[0];
+  sel.value = w.start;
+  const out = [h('p', { class: 'chart-title' }, '單次運動'), h('div', { class: 'controls' }, h('label', {}, '運動 ', sel))];
+  if (w.hr?.curve) {
+    out.push(hrCurve(w, mx?.v));
     if (mx && w.hr.hist) {
-      out.push(zoneBars(S.hrZones(w.hr.hist, mx.v), mx.v, '這次運動心率落在各區間的時間'));
+      out.push(h('p', { class: 'chart-title' }, '這次的心率區間'), zoneBars(S.hrZones(w.hr.hist, mx.v), mx.v, '這次運動心率落在各區間的時間'));
     }
+  }
+  if (w.pace) {
+    out.push(h('p', { class: 'chart-title' }, '這次的配速區間'), paceBars([w], '這次運動各配速區間的時間'));
   }
   return out;
 }
@@ -1843,11 +1884,12 @@ function workoutsPanel() {
     h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, workouts: { count: all.length, prev: prevAll, dur: S.workoutStats(all).dur, topName: types[0] && workoutName(types[0]), topCount: byType[types[0]] } })[0]?.text ?? `${whenText()}沒有運動紀錄。`),
     all.length ? [
       h('p', { class: 'chart-title' }, '各種運動的次數'),
-      barChart(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], text: `${byType[t]} 次` })), '各種運動的次數'),
+      hbars(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], text: `${byType[t]} 次` })), '各種運動的次數'),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動次數' : gran === 'week' ? '每週運動次數' : '每天運動次數'),
       barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
       ...workoutsSimple(all, types, s, e, gran),
       ...(hrSimple(all) ?? []),
+      ...paceSimple(all),
     ] : null);
   return [
     simple,
@@ -1857,9 +1899,11 @@ function workoutsPanel() {
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(b ? [`前期 ${fmtRange(cr)}`] : [])], rows),
       h('p', { class: 'muted' }, '口徑：時間優先使用匯出的 duration；距離與熱量取運動本身的總計或其 WorkoutStatistics，與日常紀錄分開顯示、不加入日常合計。走路與跑步配速＝距離為正的場次總分鐘 ÷ 總公里。運動歸開始日。平均心率為各次平均依運動時間加權；每次的平均、最低、最高優先採用匯出的運動統計，沒有時由時間窗內的心率紀錄計算。'),
       hrPro(cur),
+      ...pacePro(cur),
+      ...onePro(cur),
       h('details', { open: true }, h('summary', {}, `本期單次清單（${cur.length} 次）`),
-        table(['開始', '類型', '時間', '距離', '活動熱量', '平均心率', '最高心率', '來源'], [...cur].sort((x, y) => y.start - x.start).map((w) => [
-          localTime(w.start, w.off), workoutName(w.type), dur(w.dur), w.km == null ? '—' : `${nf(2).format(w.km)} km`, w.kcal == null ? '—' : `${nf(0).format(w.kcal)} kcal`, w.hr?.avg == null ? '—' : nf(0).format(w.hr.avg), w.hr?.max == null ? '—' : String(w.hr.max), w.src,
+        table(['開始', '類型', '時間', '距離', '活動熱量', '平均心率', '最高心率', '平均配速', '來源'], [...cur].sort((x, y) => y.start - x.start).map((w) => [
+          localTime(w.start, w.off), workoutName(w.type), dur(w.dur), w.km == null ? '—' : `${nf(2).format(w.km)} km`, w.kcal == null ? '—' : `${nf(0).format(w.kcal)} kcal`, w.hr?.avg == null ? '—' : nf(0).format(w.hr.avg), w.hr?.max == null ? '—' : String(w.hr.max), w.km > 0 && PACE_TYPES.includes(w.type) ? `${S.paceStr((w.dur * 60) / w.km)} /km` : '—', w.src,
         ])))),
   ];
 }

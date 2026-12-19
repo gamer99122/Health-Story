@@ -49,7 +49,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 /* 窄螢幕橫向捲動時，第一欄（項目名稱）固定在左側 */
 .scroll table.data th:first-child, .scroll table.data td:first-child { position: sticky; left: 0; background: var(--surface); }
 table.data tbody tr:hover td { background: var(--page); }
-table.data td.text { text-align: left; white-space: normal; word-break: break-all; }
+table.data td.text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 8em; }
 .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
@@ -135,7 +135,18 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .dtrack b { position: absolute; top: 50%; width: .7rem; height: .7rem; margin: -.35rem 0 0 -.35rem; border-radius: 50%; background: var(--s1); border: 2px solid var(--surface); }
 .dtick { position: relative; height: 1.2rem; }
 .dtick span { position: absolute; transform: translateX(-50%); }
-@media (max-width: 600px) { .drow { grid-template-columns: 5.6em 1fr 5.4em; gap: .35rem; } .dlab, .dval, .dtick span { font-size: .78rem; } }
+/* 橫條清單（hbars）：標籤與數值不換行，各列共用同一組欄寬（subgrid），長條起訖才會對齊 */
+.diary.hb { display: grid; grid-template-columns: minmax(6.5em, 12em) minmax(0, 1fr) max-content; column-gap: .5rem; }
+.diary.hb .drow { grid-column: 1 / -1; grid-template-columns: minmax(6.5em, 12em) minmax(0, 1fr) max-content; grid-template-columns: subgrid; }
+.diary.hb .dlab, .diary.hb .dval { white-space: nowrap; }
+.diary.hb .dlab { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .drow { grid-template-columns: 5.6em 1fr 5.4em; gap: .35rem; }
+  /* 手機：標籤與數值同一行，長條獨佔下一行，才有足夠長度 */
+  .diary.hb { display: block; }
+  .diary.hb .drow { grid-template-columns: minmax(0, 1fr) max-content; row-gap: .1rem; margin-bottom: .45rem; }
+  .diary.hb .dlab { grid-area: 1 / 1; }
+  .diary.hb .dval { grid-area: 1 / 2; }
+  .diary.hb .dtrack { grid-area: 2 / 1 / 3 / -1; } .dlab, .dval, .dtick span { font-size: .78rem; } }
 .facts { margin: .25rem 0 .75rem; padding-left: 1.2rem; line-height: 1.8; }
 .sleepbar { width: 100%; height: auto; }
 .sleepbar .track { fill: var(--line); }

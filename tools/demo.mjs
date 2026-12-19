@@ -56,9 +56,18 @@ for (let d = 0; d < 544; d++) {
     lines.push(SL(base + 10800, base + 11700, 'Awake'), SL(base + 11700, base + 14400, 'AsleepREM'), SL(base + 14400, base + 23400, 'AsleepCore'));
   }
   if (d % 3 === 0) {
-    lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${d % 2 ? 'Running' : 'Walking'}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,
+    const wt = ['Running', 'Walking', 'Running', 'HighIntensityIntervalTraining', 'Walking', 'FunctionalStrengthTraining', 'Running', 'PaddleSports'][(d / 3) % 8];
+    lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${wt}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,
       `  <WorkoutStatistics type="${Q}DistanceWalkingRunning" sum="${(3 + r() * 3).toFixed(2)}" unit="km"/>`,
       `  <WorkoutStatistics type="${Q}ActiveEnergyBurned" sum="${Math.round(200 + r() * 150)}" unit="kcal"/>`, ' </Workout>');
+    // 跑步與步行：每分鐘一筆距離（含起跑慢、中段快、結尾慢），供配速區間使用
+    if (wt === 'Running' || wt === 'Walking') {
+      const base0 = wt === 'Running' ? 330 : 660;
+      for (let t = 0; t < 2200; t += 60) {
+        const f = t / 2200, pace = base0 * (f < 0.15 ? 1.25 : f > 0.85 ? 1.2 : f > 0.5 && f < 0.7 ? 0.88 : 1) * (1 + (r() - 0.5) * 0.08);
+        lines.push(R('DistanceWalkingRunning', 'Apple Watch', base + 64800 + t, base + 64800 + t + 60, (60 / pace).toFixed(4), 'km'));
+      }
+    }
     // 運動期間每 30 秒一筆心率：暖身 → 穩定 → 衝刺 → 緩和
     const peak = 150 + r() * 25;
     for (let t = 0; t <= 2200; t += 30) {

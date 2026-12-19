@@ -302,3 +302,32 @@ export function defaultMaxHr(age, workouts) {
   const seen = Math.max(0, ...workouts.map((w) => w.hr?.max ?? 0));
   return seen ? { v: seen, basis: '所有運動中記錄到的最高心率' } : null;
 }
+
+// 配速區間：hist 為扁平 [配速(秒/km), 秒, ...]。每格 width 秒/km，由快到慢，涵蓋有資料的最快到最慢。
+export function paceBands(hists, width) {
+  const m = new Map();
+  let lo = Infinity, hi = -Infinity;
+  for (const hist of hists) {
+    for (let i = 0; i < (hist?.length ?? 0); i += 2) {
+      const k = Math.floor(hist[i] / width) * width;
+      m.set(k, (m.get(k) ?? 0) + hist[i + 1]);
+      lo = Math.min(lo, k);
+      hi = Math.max(hi, k);
+    }
+  }
+  const out = [];
+  for (let k = lo; k <= hi; k += width) {
+    out.push({ from: k, to: k + width, sec: m.get(k) ?? 0 });
+  }
+  return out;
+}
+// 預設 30 秒一格；格數超過 12 就加寬為 60、120 秒
+export function paceWidth(hists) {
+  for (const w of [30, 60, 120]) {
+    if (paceBands(hists, w).length <= 12) {
+      return w;
+    }
+  }
+  return 120;
+}
+export const paceStr = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock, hrZones, defaultMaxHr } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -360,4 +360,32 @@ test('運動沒有心率樣本時用 WorkoutStatistics，兩者都沒有則為 n
   ].join('\n'));
   assert.deepEqual(r.workouts[0].hr, { avg: 140, min: 100, max: 170, n: 0, hist: null, curve: null });
   assert.equal(r.workouts[1].hr, null);
+});
+
+test('配速區間：只取窗內、同來源的距離紀錄，停頓略過，無距離紀錄時為 null', async () => {
+  const dist = (src, a, b, km) => rec('DistanceWalkingRunning', src, t('2026-06-01', a), t('2026-06-01', b), km, 'km');
+  const body = [
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '07:00')}" endDate="${t('2026-06-01', '07:06')}"/>`,
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '09:00')}" endDate="${t('2026-06-01', '09:06')}"/>`,
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-02', '07:00')}" endDate="${t('2026-06-02', '07:06')}"/>`,
+    dist('W', '07:00', '07:01', 0.2), // 5:00/km
+    dist('W', '07:01', '07:02', 0.2),
+    dist('W', '07:02', '07:03', 0.2),
+    dist('W', '07:03', '07:04', 0.1), // 10:00/km
+    dist('W', '07:04', '07:05', 0), // 停頓
+    dist('W', '07:03', '07:04', 0.1), // 完全相同，只算一次
+    dist('P', '07:04', '07:05', 0.5), // 不同來源
+    dist('W', '07:10', '07:11', 0.2), // 窗外
+  ].join('\n');
+  const r = await one(body);
+  const [run, yoga, none] = r.workouts;
+  assert.equal(run.pace.n, 4);
+  assert.deepEqual(run.pace.hist, [300, 180, 600, 60]);
+  assert.deepEqual(paceBands([run.pace.hist], 60).filter((x) => x.sec).map((x) => [x.from, x.sec]), [[300, 180], [600, 60]]);
+  assert.equal(paceBands([run.pace.hist], 60).length, 6); // 5:00 到 10:00 之間連續，沒資料的格子秒數為 0
+  assert.equal(paceStr(330), '5:30');
+  assert.equal(paceWidth([run.pace.hist]), 30); // 5:00–10:00 在 30 秒一格時為 11 格，未超過 12
+  assert.equal(paceWidth([[200, 1, 720, 1]]), 60); // 範圍很寬時加寬格子
+  assert.equal(yoga.pace, null);
+  assert.equal(none.pace, null);
 });

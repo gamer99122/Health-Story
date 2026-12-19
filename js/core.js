@@ -520,7 +520,11 @@ export function createAggregator(tz = 'record') {
   const seen = new Set();
   const workouts = [], rings = {};
   const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, noTz: 0, splitDay: 0, splitNight: 0, correlationChild: 0 };
-  let exportT = null, inCorr = 0, curWorkout = null;
+  let exportT = null, inCorr = 0, curWorkout = null, birth = null;
+  // 心率逐筆樣本：打包成單一數字（秒 × 65536 + 來源編號 × 256 + bpm）放進可成長的 Float64Array，
+  // 運動的時間窗在 finish() 時才配對（紀錄與運動在檔案中的先後不固定）
+  let hrBuf = new Float64Array(1 << 16), hrN = 0;
+  const hrSrc = new Map();
   // 長期保存的字串先複製成獨立字串：V8 子字串會保留整塊解壓緩衝，否則記憶體會隨鍵數暴增
   const interned = new Map();
   const intern = (s) => {
@@ -636,6 +640,18 @@ export function createAggregator(tz = 'record') {
         if (isDup(type, src, a.device, s.t, e.t, v)) {
           return;
         }
+        if (type === Q + 'HeartRate' && v >= 1 && v <= 255) {
+          if (hrN === hrBuf.length) {
+            const bigger = new Float64Array(hrN * 2);
+            bigger.set(hrBuf);
+            hrBuf = bigger;
+          }
+          let sid = hrSrc.get(src);
+          if (sid === undefined) {
+            hrSrc.set(src, (sid = Math.min(255, hrSrc.size)));
+          }
+          hrBuf[hrN++] = s.t * 65536 + sid * 256 + Math.round(v);
+        }
         // 瞬時量測歸開始日
         const key = type + '\u0001' + Math.floor((s.t + o) / D);
         const m = meas.get(key);
@@ -714,7 +730,78 @@ export function createAggregator(tz = 'record') {
     const dur = num(w.duration, { min: 1, s: 1 / 60, hr: 60 }[w.durationUnit ?? 'min']) ?? (e.t - s.t) / 60;
     const km = num(w.totalDistance, U.km[w.totalDistanceUnit]) ?? (w.stats.dist ? num(w.stats.dist.sum, U.km[w.stats.dist.unit]) : null);
     const kcal = num(w.totalEnergyBurned, U.kcal[w.totalEnergyBurnedUnit]) ?? (w.stats.energy ? num(w.stats.energy.sum, U.kcal[w.stats.energy.unit]) : null);
-    workouts.push({ type, src: w.sourceName ?? '', start: s.t, off: o, day: Math.floor((s.t + o) / D), dur, km, kcal });
+    const hs = w.stats.hr;
+    const hr = hs && /count\/min/.test(hs.unit ?? '') ? { avg: num(hs.average, 1), min: num(hs.minimum, 1), max: num(hs.maximum, 1) } : null;
+    workouts.push({ type, src: w.sourceName ?? '', start: s.t, end: e.t, off: o, day: Math.floor((s.t + o) / D), dur, km, kcal, hr });
+  }
+
+  // 把心率樣本配到每次運動：優先用與運動同來源的樣本；每筆的權重＝到下一筆的秒數（上限 60 秒，並裁在運動結束前）
+  // 結果只留平均、最低、最高、每 bpm 的秒數（hist 扁平 [bpm, 秒, ...]）與最多 120 點的曲線，原始樣本不保存
+  function attachHeartRate() {
+    const buf = hrBuf.subarray(0, hrN);
+    buf.sort();
+    const lower = (x) => {
+      let a = 0, b = buf.length;
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (buf[m] < x) {
+          a = m + 1;
+        } else {
+          b = m;
+        }
+      }
+      return a;
+    };
+    for (const w of workouts) {
+      let ts = [], bs = [], ss = [];
+      for (let i = lower(w.start * 65536); i < buf.length; i++) {
+        const t = Math.floor(buf[i] / 65536);
+        if (t > w.end) {
+          break;
+        }
+        const rest = buf[i] - t * 65536;
+        ts.push(t);
+        ss.push(rest >> 8);
+        bs.push(rest & 255);
+      }
+      const sid = hrSrc.get(w.src);
+      if (sid !== undefined && ss.includes(sid)) {
+        const keep = ss.map((x) => x === sid);
+        ts = ts.filter((_, i) => keep[i]);
+        bs = bs.filter((_, i) => keep[i]);
+      }
+      const n = ts.length, stat = w.hr;
+      if (n < 3) {
+        w.hr = stat ? { ...stat, n: 0, hist: null, curve: null } : null;
+        continue;
+      }
+      const hist = new Map();
+      let sum = 0, tot = 0, lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const wt = Math.max(0, Math.min((i + 1 < n ? ts[i + 1] : w.end) - ts[i], 60));
+        hist.set(bs[i], (hist.get(bs[i]) ?? 0) + wt);
+        sum += bs[i] * wt;
+        tot += wt;
+        lo = Math.min(lo, bs[i]);
+        hi = Math.max(hi, bs[i]);
+      }
+      const span = Math.max(1, w.end - w.start), nb = Math.min(120, Math.max(2, Math.floor(span / 15)), Math.ceil(n / 2)); // 分段不多於樣本數的一半，避免稀疏樣本出現大量空格
+      const acc = Array.from({ length: nb }, () => [0, 0]);
+      for (let i = 0; i < n; i++) {
+        const b = Math.min(nb - 1, Math.floor(((ts[i] - w.start) / span) * nb));
+        acc[b][0] += bs[i];
+        acc[b][1]++;
+      }
+      w.hr = {
+        avg: stat?.avg ?? Math.round((tot ? sum / tot : bs.reduce((a, x) => a + x, 0) / n) * 10) / 10,
+        min: stat?.min ?? lo,
+        max: stat?.max ?? hi,
+        n,
+        hist: [...hist].sort((a, b) => a[0] - b[0]).flatMap(([b, sec]) => [b, Math.round(sec)]),
+        curve: { step: span / nb, v: acc.map(([a, c]) => (c ? Math.round(a / c) : null)) },
+      };
+    }
+    hrBuf = null;
   }
 
   function summary(a) {
@@ -755,6 +842,8 @@ export function createAggregator(tz = 'record') {
           curWorkout.stats.dist ??= a;
         } else if (/ActiveEnergyBurned/.test(a.type)) {
           curWorkout.stats.energy = a;
+        } else if (/HeartRate$/.test(a.type)) {
+          curWorkout.stats.hr = a;
         }
       } else if (name === 'ActivitySummary') {
         summary(parseAttrs(body));
@@ -768,6 +857,9 @@ export function createAggregator(tz = 'record') {
         }
       } else if (name === 'ExportDate') {
         exportT = parseTime(parseAttrs(body).value);
+      } else if (name === 'Me') {
+        // 只為了估算年齡；生日本身不保存
+        birth = /^(\d{4})-(\d\d)-(\d\d)/.exec(parseAttrs(body).HKCharacteristicTypeIdentifierDateOfBirth ?? '');
       }
     },
     close(name) {
@@ -789,7 +881,13 @@ export function createAggregator(tz = 'record') {
         return out;
       };
       seen.clear();
-      return { cum: finishCum(cum, q), sleep: finishSleep(sleep), meas: group(meas), events: group(events), workouts, rings, types: finishTypes(types), quality: q, exportT };
+      attachHeartRate();
+      let age = null;
+      if (birth && exportT) {
+        age = Math.floor((exportT.t * 1000 - Date.UTC(+birth[1], birth[2] - 1, +birth[3])) / (365.2425 * 86400000));
+        age = age >= 5 && age <= 110 ? age : null;
+      }
+      return { age, cum: finishCum(cum, q), sleep: finishSleep(sleep), meas: group(meas), events: group(events), workouts, rings, types: finishTypes(types), quality: q, exportT };
     },
   };
 }

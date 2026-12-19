@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock, hrZones, defaultMaxHr } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -327,4 +327,37 @@ test('單日重掃：列出分攤、重複與非採用來源', async () => {
   ]);
   const n = await scanDay(zip, { type: Q + 'StepCount', day: parseDay('2026-06-02') });
   assert.equal(n.rows.length, 1);
+});
+
+test('運動心率：只取時間窗內與同來源樣本，算平均、最高與區間秒數；年齡只留不含生日', async () => {
+  const hr = (src, hm, v) => rec('HeartRate', src, t('2026-06-01', hm), t('2026-06-01', hm), v, 'count/min');
+  const body = [
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="4" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '07:00')}" endDate="${t('2026-06-01', '07:04')}"/>`,
+    hr('W', '06:59', 200), // 窗外
+    hr('W', '07:00', 100), hr('W', '07:01', 130), hr('W', '07:02', 150), hr('W', '07:03', 170),
+    hr('P', '07:02', 60), // 窗內但不同來源，有同來源樣本時不採用
+    hr('W', '07:05', 200), // 窗外
+  ].join('\n');
+  const r = await run([['apple_health_export/export.xml', xmlDoc(body).replace('HKBiologicalSexNotSet"', 'HKBiologicalSexNotSet" HKCharacteristicTypeIdentifierDateOfBirth="1986-06-30"')]]);
+  assert.equal(r.age, 39);
+  const h = r.workouts[0].hr;
+  assert.equal(h.n, 4);
+  assert.deepEqual([h.min, h.max], [100, 170]);
+  assert.equal(h.avg, 137.5); // (100 + 130 + 150 + 170 × 1) 以 60 秒為權重，最後一筆到運動結束 60 秒
+  assert.deepEqual(h.hist, [100, 60, 130, 60, 150, 60, 170, 60]);
+  assert.deepEqual(hrZones(h.hist, 200), [0, 60, 60, 60, 60, 0]); // 100→50%、130→65%、150→75%、170→85%
+  assert.equal(defaultMaxHr(39, r.workouts).v, 181);
+  assert.equal(defaultMaxHr(null, r.workouts).v, 170);
+  assert.ok(!JSON.stringify(r).includes('1986'));
+});
+
+test('運動沒有心率樣本時用 WorkoutStatistics，兩者都沒有則為 null', async () => {
+  const r = await one([
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="10" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '07:00')}" endDate="${t('2026-06-01', '07:10')}">`,
+    '  <WorkoutStatistics type="HKQuantityTypeIdentifierHeartRate" average="140" minimum="100" maximum="170" unit="count/min"/>',
+    ' </Workout>',
+    ` <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="30" durationUnit="min" sourceName="W" startDate="${t('2026-06-02', '20:00')}" endDate="${t('2026-06-02', '20:30')}"/>`,
+  ].join('\n'));
+  assert.deepEqual(r.workouts[0].hr, { avg: 140, min: 100, max: 170, n: 0, hist: null, curve: null });
+  assert.equal(r.workouts[1].hr, null);
 });

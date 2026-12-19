@@ -33,6 +33,7 @@ node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 無�
 - `js/story.js`：白話句子（簡單模式與「重點故事」）。`SAME_PCT` 是全站共用的「差不多」門檻。
 - `js/trend.js`：趨勢圖的視窗與分桶。
 - `js/app.js`：整個 UI。`TABS` 同時定義頁籤和各頁籤包含的指標類型；沒有資料的頁籤自動隱藏。用自寫的 `h()`／`sv()` 建立 DOM 和 SVG 圖表。
+- 運動心率：解析時把每筆心率打包進 typed array，`finish()` 才依運動時間窗配對（檔案中紀錄與運動的先後不固定）。每次運動只存平均／最低／最高、每 bpm 的秒數直方圖 `hr.hist` 與 ≤120 點曲線；區間（最大心率的 50–90%）在主執行緒用 `stats.js` 的 `hrZones` 依使用者可改的最大心率即時計算，不必重掃。
 - 簡單／專業模式：兩套內容都會渲染，再用 CSS class `simple-only`／`pro` 與 `body.simple` 切換顯示，切換時不重繪。
 - 保存：只把分析後的結果存進 IndexedDB `health-report`（store `kv`，key `last`）。**分析結果的格式改變時，要把 `app.js` 的 `SAVE_V` 加一**，舊的保存才會被丟棄。單日明細和切換時區需要原始 ZIP，從保存載入時會提示重新選檔。
 - 取消與換檔：用 `worker.terminate()` 加遞增的 `job` id 過濾過時訊息。解析迴圈每 50 ms 讓出一次事件迴圈，取消才會立即生效，不要移除這個機制。

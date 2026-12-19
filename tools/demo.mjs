@@ -59,6 +59,12 @@ for (let d = 0; d < 544; d++) {
     lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${d % 2 ? 'Running' : 'Walking'}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,
       `  <WorkoutStatistics type="${Q}DistanceWalkingRunning" sum="${(3 + r() * 3).toFixed(2)}" unit="km"/>`,
       `  <WorkoutStatistics type="${Q}ActiveEnergyBurned" sum="${Math.round(200 + r() * 150)}" unit="kcal"/>`, ' </Workout>');
+    // 運動期間每 30 秒一筆心率：暖身 → 穩定 → 衝刺 → 緩和
+    const peak = 150 + r() * 25;
+    for (let t = 0; t <= 2200; t += 30) {
+      const f = t / 2200, lvl = f < 0.15 ? 0.55 + f * 2 : f < 0.7 ? 0.8 : f < 0.85 ? 0.95 : 0.7;
+      lines.push(R('HeartRate', 'Apple Watch', base + 64800 + t, base + 64800 + t, Math.round(peak * lvl + (r() - 0.5) * 8), 'count/min'));
+    }
   }
   const dc = new Date((base + 28800) * 1000).toISOString().slice(0, 10);
   lines.push(` <ActivitySummary dateComponents="${dc}" activeEnergyBurned="${Math.round(300 + r() * 300)}" activeEnergyBurnedGoal="450" activeEnergyBurnedUnit="kcal" appleExerciseTime="${Math.round(10 + r() * 40)}" appleExerciseTimeGoal="30" appleStandHours="${Math.round(8 + r() * 6)}" appleStandHoursGoal="12"/>`);

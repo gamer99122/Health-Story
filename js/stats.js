@@ -283,3 +283,22 @@ export function buckets(series, start, end, gran) {
   }
   return out;
 }
+
+// 心率區間：以最大心率的 50／60／70／80／90% 為界，共 6 段（區間 1 以下、區間 1–5）
+export const HR_CUTS = [0.5, 0.6, 0.7, 0.8, 0.9];
+// hist 為扁平 [bpm, 秒, ...]；回傳 6 段各自的秒數
+export function hrZones(hist, maxHr) {
+  const out = Array(HR_CUTS.length + 1).fill(0);
+  for (let i = 0; i < (hist?.length ?? 0); i += 2) {
+    out[HR_CUTS.filter((c) => hist[i] >= c * maxHr).length] += hist[i + 1];
+  }
+  return out;
+}
+// 預設最大心率：有年齡用 220 − 年齡；否則取所有運動中觀察到的最高心率；都沒有則為 null
+export function defaultMaxHr(age, workouts) {
+  if (age) {
+    return { v: 220 - age, basis: `常用估算公式 220 − 年齡（${age} 歲）` };
+  }
+  const seen = Math.max(0, ...workouts.map((w) => w.hr?.max ?? 0));
+  return seen ? { v: seen, basis: '所有運動中記錄到的最高心率' } : null;
+}

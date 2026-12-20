@@ -374,3 +374,4 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .health-days button { border-radius: 10px; }
 .tile.wide { grid-column: 1 / -1; }
 .tile.wide ul { list-style: none; padding: 0; display: grid; gap: 6px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.trend-band { fill: var(--ink2); opacity: .14; }

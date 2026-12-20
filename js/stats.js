@@ -156,6 +156,11 @@ export function quantile(vals, p) {
   return a[lo] + (a[Math.ceil(i)] - a[lo]) * (i - lo);
 }
 export const median = (vals) => quantile(vals, 0.5);
+// 「平常的範圍」：中間一半（第 25～75 百分位）；有效值少於 minN 個就不給，避免用幾個點畫出看似可靠的範圍
+export function typicalRange(vals, minN = 8) {
+  const v = vals.filter((x) => x != null);
+  return v.length >= minN ? [quantile(v, 0.25), quantile(v, 0.75)] : null;
+}
 
 // 期間內每晚入睡、醒來時刻（距當地中午的分鐘數）與實睡時數：中位數與中間一半（25%～75%）的範圍
 // keep(d) 可只取部分夜晚（例如週末）

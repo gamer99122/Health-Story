@@ -1195,7 +1195,7 @@ function trendExplorer(initial, choices = null) {
   const latest = data.last;
   const overview = sv('svg', { viewBox: '0 0 300 36', preserveAspectRatio: 'none', class: 'trend-overview', 'aria-hidden': 'true' });
   let [start, end] = st.range, pinned = null, displayed, active = initial, updates = [], rows = [];
-  let compare = st.cmp !== 'off', average = false;
+  let compare = st.cmp !== 'off', average = false, showBand = true;
   const goals = new Map();
   const grain = h('select', { 'aria-label': '圖表時間粒度', onchange: repaint },
     [['auto', '自動'], ['day', '日'], ['week', '週'], ['month', '月']].map(([value, label]) => h('option', { value }, label)));
@@ -1317,12 +1317,15 @@ function trendExplorer(initial, choices = null) {
       const previous = cr ? trendBuckets(ser, ...cr, g, m.kind) : null;
       const smoothing = average && g === 'day' && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq
         ? current.map((b) => S.movingAvg7(ser, b.from)) : null;
-      return { m, current, previous, smoothing };
+      // 平常的範圍：同一粒度下，截至圖表迄日的過去 365 天各點的中間一半；總和、最大值、時鐘、低頻與心率區間圖不畫
+      const band = showBand && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq && m.key !== Q + 'HeartRate'
+        ? S.typicalRange(trendBuckets(ser, Math.max(bounds[0], end - 364), end, g, m.kind).map((b) => b.v)) : null;
+      return { m, current, previous, smoothing, band };
     });
     updates = [];
-    plots.replaceChildren(...rows.map(({ m, current, previous, smoothing }, index) => {
+    plots.replaceChildren(...rows.map(({ m, current, previous, smoothing, band }, index) => {
       const goal = goals.get(m.key);
-      const { svg, select, fraction } = trendPlot(m, current, previous, smoothing, goal);
+      const { svg, select, fraction } = trendPlot(m, current, previous, smoothing, goal, band);
       const focusPlot = () => plots.querySelectorAll('svg')[index]?.focus({ preventScroll: true });
       trendGestures(svg, fraction, current, {
         preview: (day) => show(day),
@@ -1345,6 +1348,7 @@ function trendExplorer(initial, choices = null) {
         h('small', {}, ['日', '週', '月'][['day', 'week', 'month'].indexOf(g)] + '資料 · ' +
           ({ sum: '有紀錄日的日均', dur: '有紀錄日的日均', event: '合計', sleep: '每晚中位數', clock: '中位時間（睡眠結束日）', max: '最高值' }[m.kind] ?? '有紀錄日的日均'),
           cr ? ' · 虛線按區間順序比較 ' + fmtRange(cr) : '', smoothing ? ' · 7 日移動平均' : '',
+          band ? ` · 灰色帶是過去一年的中間一半（${trendValue(m, band[0])}～${trendValue(m, band[1])}）` : '',
           m.key === Q + 'HeartRate' ? ' · 直線為最低至最高，圓點為平均' : '',
           m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 橘線為最近七個區間的移動中位數' : ''));
       const input = ['sum', 'dur'].includes(m.kind) ? h('label', { class: 'trend-goal' }, '每日目標（' + m.unit + '） ',
@@ -1418,7 +1422,8 @@ function trendExplorer(initial, choices = null) {
   });
   root.append(presets, chosen, controls,
     h('div', { class: 'trend-controls' }, dateLabel, check('比較期間', compare, (value) => { compare = value; }),
-      check('7 日移動平均（日圖）', average, (value) => { average = value; }), full),
+      check('7 日移動平均（日圖）', average, (value) => { average = value; }),
+      check('你平常的範圍', showBand, (value) => { showBand = value; }), full),
     overview, h('div', { class: 'trend-navigator' }, h('label', {}, '起日 ', from), h('label', {}, '迄日 ', to)),
     h('small', { class: 'muted' }, '點選固定日期，拖曳平移。按住 Shift 並滾動或用雙指縮放。鍵盤可用方向鍵與 ＋／－。'),
     plots, readout, detail);
@@ -1427,7 +1432,7 @@ function trendExplorer(initial, choices = null) {
   return root;
 }
 
-function trendPlot(m, current, previous, smoothing, goal) {
+function trendPlot(m, current, previous, smoothing, goal, band = null) {
   const W = 460, H = 172, left = 48, right = 438, top = 12, bottom = 142;
   const n = Math.max(current.length, previous?.length ?? 0);
   const bars = ['sum', 'dur', 'event'].includes(m.kind);
@@ -1451,6 +1456,11 @@ function trendPlot(m, current, previous, smoothing, goal) {
     const tick = m.kind === 'clock' ? clock(v) : m.kind === 'sleep' ? nf(1).format(v / 60) + '時' : nf(hi - lo < 20 ? 1 : 0).format(v);
     svg.append(sv('line', { class: 'trend-grid', x1: left, x2: right, y1: py, y2: py }),
       sv('text', { x: left - 5, y: py + 4, 'text-anchor': 'end' }, tick));
+  }
+  if (band) {
+    // 超出縱軸的部分裁掉；完全在可視範圍外就不畫
+    const top2 = y(Math.min(hi, band[1])), bottom2 = y(Math.max(lo, band[0]));
+    if (bottom2 > top2) svg.append(sv('rect', { class: 'trend-band', x: left, y: top2, width: right - left, height: bottom2 - top2 }));
   }
   const labelEvery = Math.max(1, Math.ceil(current.length / 5));
   current.forEach((b, i) => {

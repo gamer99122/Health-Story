@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -306,6 +306,14 @@ test('活動圓圈：分母限實績與正目標完整的日子', async () => {
   const r = await one([a('2026-06-01', 500, 400, 40, 30, 12, 12), a('2026-06-02', 300, 400, 40, 30, 12, 12), a('2026-06-03', 300, 0, 10, 30, 13, 12)].join('\n'));
   const s = ringStats(r.rings, parseDay('2026-06-01'), parseDay('2026-06-03'));
   assert.deepEqual([s.move, s.exercise, s.stand, s.all], [[1, 2], [2, 3], [3, 3], [1, 2]]);
+});
+
+test('平常的範圍：中間一半，缺值略過，點太少不給', () => {
+  assert.deepEqual(typicalRange([1, 2, 3, 4, 5, 6, 7, 8, 9]), [3, 7]);
+  assert.deepEqual(typicalRange([null, 1, 2, 3, 4, 5, 6, 7, 8, 9, null]), [3, 7]); // 缺值不算
+  assert.equal(typicalRange([1, 2, 3, 4, 5, 6, 7]), null); // 少於 8 個
+  assert.equal(typicalRange([]), null);
+  assert.deepEqual(typicalRange([1, 2, 3], 3), [1.5, 2.5]); // 可調門檻
 });
 
 test('星期分布：平日與週末', () => {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -306,6 +306,28 @@ test('活動圓圈：分母限實績與正目標完整的日子', async () => {
   const r = await one([a('2026-06-01', 500, 400, 40, 30, 12, 12), a('2026-06-02', 300, 400, 40, 30, 12, 12), a('2026-06-03', 300, 0, 10, 30, 13, 12)].join('\n'));
   const s = ringStats(r.rings, parseDay('2026-06-01'), parseDay('2026-06-03'));
   assert.deepEqual([s.move, s.exercise, s.stand, s.all], [[1, 2], [2, 3], [3, 3], [1, 2]]);
+});
+
+test('個人紀錄：最長、最遠、最快配速，次數太少不列，短距離與異常配速不計', () => {
+  const w = (type, day, dur, km) => ({ type, day, dur, km });
+  const list = [
+    w('Running', 1, 30, 5), w('Running', 2, 60, 9), w('Running', 3, 20, 5), // 配速 6:00、6:40、4:00
+    w('Running', 4, 3, 0.5), // 太短：不計配速，但計最長、最遠的比較
+    w('Running', 5, 5, 3), // 1:40／km 超出合理範圍：不計配速
+    w('Yoga', 6, 50, null), w('Yoga', 7, 70, null), w('Yoga', 8, 40, null),
+    w('Cycling', 9, 100, 40), w('Cycling', 10, 90, 30), // 只有 2 次：不列
+  ];
+  const r = personalBests(list, ['Running', 'Walking']);
+  assert.deepEqual(r.map((x) => x.type), ['Running', 'Yoga']);
+  const run = r[0];
+  assert.deepEqual(run.longest, { dur: 60, day: 2 });
+  assert.deepEqual(run.farthest, { km: 9, day: 2 });
+  assert.equal(run.fastest.pace, 240); // 20 分鐘 5 公里
+  assert.equal(run.fastest.day, 3);
+  const yoga = r[1];
+  assert.deepEqual(yoga.longest, { dur: 70, day: 7 });
+  assert.equal(yoga.farthest, null); // 沒有距離
+  assert.equal(yoga.fastest, null); // 非配速類型
 });
 
 test('平常的範圍：中間一半，缺值略過，點太少不給', () => {

@@ -82,6 +82,33 @@ export function workoutStats(list) {
 }
 
 // 活動圓圈：分母限實績存在且目標為正的日子
+// 歷來個人紀錄（依運動類型）：最長一次、最遠一次、最快配速。
+// 次數少於 minCount 的類型不列（只有一兩次談不上紀錄）；配速只計距離 ≥ minKm 的場次，
+// 且排除 2:30–30:00 分／km 以外的（定位異常、停頓），與 core.js 的區間配速同一範圍。
+export function personalBests(list, paceTypes, { minCount = 3, minKm = 1 } = {}) {
+  const by = new Map();
+  for (const w of list) {
+    let r = by.get(w.type);
+    if (!r) {
+      by.set(w.type, r = { type: w.type, count: 0, longest: null, farthest: null, fastest: null });
+    }
+    r.count++;
+    if (!r.longest || w.dur > r.longest.dur) {
+      r.longest = { dur: w.dur, day: w.day };
+    }
+    if (w.km > 0 && (!r.farthest || w.km > r.farthest.km)) {
+      r.farthest = { km: w.km, day: w.day };
+    }
+    if (paceTypes.includes(w.type) && w.km >= minKm && w.dur > 0) {
+      const pace = (w.dur * 60) / w.km;
+      if (pace >= 150 && pace <= 1800 && (!r.fastest || pace < r.fastest.pace)) {
+        r.fastest = { pace, km: w.km, day: w.day };
+      }
+    }
+  }
+  return [...by.values()].filter((r) => r.count >= minCount).sort((a, b) => b.count - a.count);
+}
+
 export function ringStats(rings, start, end) {
   const r = { move: [0, 0], exercise: [0, 0], stand: [0, 0], all: [0, 0], days: 0 };
   for (let d = start; d <= end; d++) {

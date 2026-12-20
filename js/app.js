@@ -1973,8 +1973,18 @@ function workoutsPanel() {
       ...(hrSimple(all) ?? []),
       ...paceSimple(all),
     ] : null);
+  const bests = S.personalBests(data.workouts, PACE_TYPES).slice(0, 8);
+  const at = (text, d) => `${text}（${fmtDay(d)}）`;
   return [
     simple,
+    bests.length ? h('section', { class: 'metric' },
+      h('h3', {}, '個人紀錄'),
+      h('p', { class: 'about' }, '歷來每種運動各項數字最大（配速最快）的一次，不受上方期間影響。紀錄少於 3 次的運動不列；配速只計 1 公里以上的場次。'),
+      table(['運動', '次數', '最長一次', '最遠一次', '最快配速'], bests.map((r) => [
+        workoutName(r.type), `${r.count} 次`, at(dur(r.longest.dur), r.longest.day),
+        r.farthest ? at(`${nf(2).format(r.farthest.km)} km`, r.farthest.day) : '—',
+        r.fastest ? at(`${S.paceStr(r.fastest.pace)} /km`, r.fastest.day) : '—',
+      ]))) : null,
     h('section', { class: 'metric pro' },
       h('h3', {}, '運動'),
       h('div', { class: 'controls' }, h('label', {}, '類型 ', sel)),

@@ -93,6 +93,12 @@ export function buildStories(ctx) {
     t += weekendLine(st.weekend, st.weekday, steps, '週末平均每天', '週末和平日走得差不多。');
     out.push({ key: 'steps', title: '走路', text: t + few(st.valid, days) });
   }
+  const en = ctx.energy;
+  if (en?.valid) {
+    const kcal = (v) => `${nf0.format(v)} kcal`;
+    const t = join(`${when}你平均每天活動消耗 ${kcal(en.mean)}`, versus(en.mean, en.prev, cmp, kcal)) + '。';
+    out.push({ key: 'energy', title: '活動消耗熱量', text: t + weekendLine(en.weekend, en.weekday, kcal, '週末平均每天', '週末和平日活動消耗的熱量差不多。') + few(en.valid, days) });
+  }
   const sl = ctx.sleep;
   if (sl?.valid) {
     const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.med)}`, versus(sl.med, sl.prev, cmp, hm)) + '。';

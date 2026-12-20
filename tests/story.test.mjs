@@ -28,6 +28,7 @@ test('各主題內容', () => {
   const s = buildStories({
     ...base,
     steps: { valid: 90, mean: 4562, prev: 4353, best: { date: '4/16', v: 6872 }, weekday: 4500, weekend: 4510 },
+    energy: { valid: 90, mean: 554, prev: 485, weekday: 540, weekend: 600 },
     sleep: { valid: 90, med: 476, prev: 479, bed: '22:19', wake: '06:30' },
     workouts: { count: 55, prev: 56, dur: 2228, topName: '步行', topCount: 30 },
     rhr: { valid: 90, mean: 61, prev: 60 },
@@ -37,6 +38,7 @@ test('各主題內容', () => {
   const text = Object.fromEntries(s.map((x) => [x.key, x.text]));
   assert.match(text.steps, /平均每天走 4,562 步，比去年同期多 209 步/);
   assert.match(text.steps, /週末和平日走得差不多/);
+  assert.match(text.energy, /平均每天活動消耗 554 kcal，比去年同期多 69 kcal。週末平均每天比平日多 60 kcal/);
   assert.match(text.sleep, /22:19 左右睡、06:30 左右起床，一晚大約睡 7 小時 56 分，和去年同期差不多/);
   assert.match(text.workouts, /最常做的是步行（30 次）/);
   assert.match(text.rhr, /和去年同期差不多/);

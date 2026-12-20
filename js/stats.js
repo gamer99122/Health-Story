@@ -148,19 +148,16 @@ export function ringStats(rings, start, end) {
 
 // 星期一至日平均、平日與週末平均（以有效日計）
 export function weekdayStats(series, start, end) {
-  const w = Array.from({ length: 7 }, () => [0, 0]);
+  const w = Array.from({ length: 7 }, () => []);
   for (let d = start; d <= end; d++) {
     const x = series.get(d);
     if (x) {
-      w[weekday(d)][0] += x.v;
-      w[weekday(d)][1]++;
+      w[weekday(d)].push(x.v);
     }
   }
-  const mean = (arr) => {
-    const s = arr.reduce((a, [v, n]) => [a[0] + v, a[1] + n], [0, 0]);
-    return s[1] ? s[0] / s[1] : null;
-  };
-  return { days: w.map(([v, n]) => (n ? v / n : null)), counts: w.map((x) => x[1]), weekday: mean(w.slice(0, 5)), weekend: mean(w.slice(5)) };
+  const mean = (arr) => (arr.length ? arr.reduce((a, v) => a + v, 0) / arr.length : null);
+  // days 為平均、meds 為中位數（簡單模式的星期幾橫條用中位數，專業表格兩者都列）
+  return { days: w.map(mean), meds: w.map(median), counts: w.map((x) => x.length), weekday: mean(w.slice(0, 5).flat()), weekend: mean(w.slice(5).flat()) };
 }
 
 export function sources(obj) {

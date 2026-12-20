@@ -594,7 +594,7 @@ function metricDetails(m, ser, s, e) {
         ? barChart(recent.map(([d, x]) => ({ label: md(d), v: x.v, text: f(x.v) })), `${plainLabel(m)}，最近每天`)
         : pointLine(recent.map(([d, x]) => ({ d, v: x.v })), recent[0][0], recent[recent.length - 1][0], f, `${plainLabel(m)}，最近每天`));
   }
-  if (['sum', 'dur'].includes(m.kind) && days.length >= 14) {
+  if ((['sum', 'dur'].includes(m.kind) || (m.kind === 'avg' && !m.lowFreq)) && days.length >= 14) {
     const byWd = [...'一二三四五六日'].map((c, i) => {
       const v = S.median(days.filter(([d]) => S.weekday(d) === i).map(([, x]) => x.v));
       return { label: `週${c}`, v, text: v == null ? '' : f(v) };
@@ -806,6 +806,13 @@ function storyPanel() {
     charts.steps = tint(barChart(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數'), METRICS.get(Q + 'StepCount').color);
     links.steps = 'activity';
   }
+  const eng = stat(Q + 'ActiveEnergyBurned');
+  if (eng) {
+    const w = S.weekdayStats(eng.ser, s, e);
+    ctx.energy = { valid: eng.cur.valid, mean: eng.cur.mean, prev: eng.prevV, weekday: w.weekday, weekend: w.weekend };
+    charts.energy = tint(barChart(bars(eng.ser, (v) => `${nf(0).format(v)} kcal`), '各時段平均每天活動消耗熱量'), METRICS.get(Q + 'ActiveEnergyBurned').color);
+    links.energy = 'activity';
+  }
   const slp = stat('sleep');
   if (slp) {
     const sc = S.sleepClock(slp.ser, s, e);
@@ -1001,7 +1008,7 @@ function metricBody(m) {
   if (m.kind === 'sum' || m.kind === 'dur') {
     const w = S.weekdayStats(ser, s, e);
     out.push(h('details', { class: 'pro' }, h('summary', {}, '每週分布（星期一至日）'),
-      table(['', ...'一二三四五六日'.split('').map((x) => '週' + x), '平日', '週末'], [['日均', ...w.days.map((v) => fmt(m, v)), fmt(m, w.weekday), fmt(m, w.weekend)], ['有資料天數', ...w.counts.map(String), '', '']])));
+      table(['', ...'一二三四五六日'.split('').map((x) => '週' + x), '平日', '週末'], [['日均', ...w.days.map((v) => fmt(m, v)), fmt(m, w.weekday), fmt(m, w.weekend)], ['中位數', ...w.meds.map((v) => fmt(m, v)), '', ''], ['有資料天數', ...w.counts.map(String), '', '']])));
   }
   out.push(h('p', { class: 'muted pro' }, formula(m)));
   // 資料表（展開時才繪製）
@@ -1678,6 +1685,7 @@ function heatBlock(m) {
     const w = S.weekdayStats(ser, st.range[0], st.range[1]);
     out.push(table(['', ...'一二三四五六日'.split('').map((x) => '週' + x), '平日', '週末'], [
       ['平均', ...w.days.map((v) => fmt(m, v)), fmt(m, w.weekday), fmt(m, w.weekend)],
+      ['中位數', ...w.meds.map((v) => fmt(m, v)), '', ''],
       ['有資料天數', ...w.counts.map(String), '', ''],
     ]));
   }

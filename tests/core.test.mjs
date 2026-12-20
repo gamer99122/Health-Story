@@ -342,6 +342,12 @@ test('星期分布：平日與週末', () => {
   const s = new Map([[parseDay('2026-06-01'), { v: 10 }], [parseDay('2026-06-06'), { v: 30 }]]); // 週一、週六
   const w = weekdayStats(s, parseDay('2026-06-01'), parseDay('2026-06-07'));
   assert.deepEqual([w.days[0], w.days[5], w.weekday, w.weekend], [10, 30, 10, 30]);
+  // 同一個星期幾有多天：平均與中位數分開，平日／週末以全部有效日等權平均
+  const m = new Map([['2026-06-01', 10], ['2026-06-08', 10], ['2026-06-15', 40], ['2026-06-02', 20]].map(([d, v]) => [parseDay(d), { v }]));
+  const x = weekdayStats(m, parseDay('2026-06-01'), parseDay('2026-06-21'));
+  assert.deepEqual([x.days[0], x.meds[0], x.counts[0], x.meds[1], x.meds[2]], [20, 10, 3, 20, null]);
+  assert.equal(x.weekday, 80 / 4);
+  assert.equal(x.weekend, null);
 });
 
 test('單日重掃：列出分攤、重複與非採用來源', async () => {

@@ -295,3 +295,79 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .chartbox .hrline { stroke: var(--ink); }
 .card { border-left: 4px solid var(--c, var(--line)); }
 .metric > h3 { border-left: 4px solid var(--c, transparent); padding-left: 8px; }
+
+/* ===== Apple 風格層：灰底白卡、大圓角、無框線、膠囊按鈕、分段控制；只改外觀，不動結構 ===== */
+:root { --page: #f5f5f7; --ink: #1d1d1f; --ink2: #6e6e73; --line: #e5e5ea; --accent: #0071e3; --focus: #0071e3;
+  --r: 20px; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); --fill: rgba(120,120,128,.12);
+  --blur: saturate(180%) blur(20px); }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #000; --surface: #1c1c1e; --ink: #f5f5f7; --ink2: #98989d; --line: #38383a; --accent: #2997ff; --focus: #2997ff;
+    --shadow: none; --fill: rgba(120,120,128,.24); }
+}
+body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; letter-spacing: -.01em; }
+main { padding: 8px 24px 48px; }
+h1 { font-size: 1.05rem; font-weight: 600; margin: 0; }
+h3 { font-weight: 600; letter-spacing: -.015em; }
+#home h2 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); font-weight: 700; letter-spacing: -.03em; text-align: center; margin: 40px 0 24px; }
+.top { position: sticky; top: 0; z-index: 10; padding-block: 10px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+
+/* 控制項 */
+button, select, input { border: 0; background: var(--fill); border-radius: 999px; padding: 4px 14px; transition: background-color .15s ease-out, opacity .15s; }
+select, input[type="date"] { border-radius: 10px; }
+input[type="range"] { background: none; }
+button:hover:not(:disabled):not(.card):not(.link) { background: color-mix(in srgb, var(--fill) 70%, var(--ink2) 30%); }
+button.primary { background: var(--accent); color: #fff; padding: 10px 28px; font-weight: 500; }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
+button[aria-pressed="true"], #modeBtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+button.link { background: none; color: var(--accent); text-decoration: none; padding: 0; }
+button.link:hover { text-decoration: underline; background: none; }
+
+/* 頁籤：膠囊 */
+.tabs { border-bottom: 0; gap: 6px; padding: 16px 0 4px; }
+.tabs button { border: 0; border-radius: 999px; padding: 6px 16px; color: var(--ink2); background: none; }
+.tabs button:hover { background: var(--fill); color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); font-weight: 600; }
+
+/* 期間：白卡＋分段控制 */
+.period { border: 0; border-radius: var(--r); padding: 12px 16px; box-shadow: var(--shadow); }
+.quick { background: var(--fill); border-radius: 999px; padding: 2px; gap: 2px; }
+.quick button { margin: 0; border-radius: 999px !important; background: none; padding: 4px 14px; }
+.quick button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+
+/* 卡片 */
+.card, .tile, .metric, .chart, .story, .scroll, .drop, .trend-chip { border: 0; border-radius: var(--r); box-shadow: var(--shadow); }
+.metric .chart, .scroll .chart { box-shadow: none; }
+.chart { padding: 12px; }
+.metric { padding: 20px 24px; margin: 16px 0; }
+.card { padding: 16px 18px; border-left: 0; gap: 4px; }
+button.card:hover { box-shadow: 0 6px 24px rgba(0,0,0,.1); }
+.card .k { font-size: .85rem; font-weight: 500; }
+.card .k::before, .metric > h3::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+  background: var(--c, transparent); vertical-align: 1px; }
+.card .v { font-size: 2.1rem; font-weight: 700; letter-spacing: -.03em; }
+.cards, .dash { gap: 16px; }
+.metric > h3 { border-left: 0; padding-left: 0; font-size: 1.15rem; }
+.tile { padding: 16px 18px; } .tile h3 { font-size: .85rem; font-weight: 500; }
+.tile .big { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; }
+.story { padding: 22px 24px; } .story h3 { font-size: .85rem; font-weight: 500; }
+.story-text { font-size: 1.2rem; line-height: 1.65; font-weight: 500; letter-spacing: -.015em; }
+.stories { gap: 16px; }
+.lead { font-size: 1.15rem; }
+
+/* 表格與其他 */
+table.data th { font-size: .8rem; font-weight: 500; }
+table.data th, table.data td { padding: 10px 14px; }
+.scroll { overflow-x: auto; }
+.drop { padding: 56px 24px; border: 1.5px dashed var(--line); box-shadow: none; }
+.drop.over { border-color: var(--accent); }
+.error, .note { border-radius: 14px; border-left: 0; }
+dialog { border: 0; border-radius: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(0,0,0,.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.meter, .meter span { border-radius: 999px; }
+progress { height: 8px; border-radius: 999px; accent-color: var(--accent); }
+.dtrack i { border-radius: 999px; }
+details { background: var(--surface); border-radius: var(--r); padding: 4px 20px; box-shadow: var(--shadow); } details[open] { padding-bottom: 12px; }
+.cmp-details { background: none; box-shadow: none; padding: 0; }
+@media (max-width: 560px) { main { padding: 4px 16px 32px; } .card .v { font-size: 1.5rem; } .metric, .story { padding: 16px; } }

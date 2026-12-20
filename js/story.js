@@ -26,6 +26,9 @@ export function versus(cur, prev, cmp, fmtAbs, words = ['多', '少'], abs = nul
   return `比${cmp}${cur > prev ? words[0] : words[1]} ${fmtAbs(Math.abs(cur - prev))}`;
 }
 
+// 「近 90 天和過去一年平均比」的單行句子；vs 為 versus() 的輸出（可能為空）
+export const baselineSentence = (name, cur, vs) => `${name} ${cur}${vs ? '，' + vs : ''}。`;
+
 // 專業名稱的白話說法與「這是什麼」：只說明量的是什麼，不說高低好壞
 // 鍵為去掉 HKQuantityTypeIdentifier／HKCategoryTypeIdentifier 前綴後的類型名
 export const PLAIN = {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStories, versus, hm, PLAIN } from '../js/story.js';
+import { buildStories, versus, hm, PLAIN, baselineSentence } from '../js/story.js';
 
 const base = { when: '今年', cmp: '去年同期', days: 100 };
 const steps = (v) => `${v} 步`;
@@ -72,7 +72,20 @@ test('週末對平日：睡眠與運動的句子，缺資料時略過', () => {
   }
 });
 
-const BANNED =/好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
+test('近 90 天對過去一年平均：多、少、差不多、沒有資料，且不含判斷用語', () => {
+  const f = (v) => `${v} 步`;
+  const line = (cur, prev) => baselineSentence('平均每天步數', f(cur), versus(cur, prev, '過去一年平均', f));
+  assert.equal(line(9000, 8000), '平均每天步數 9000 步，比過去一年平均多 1000 步。');
+  assert.equal(line(7000, 8000), '平均每天步數 7000 步，比過去一年平均少 1000 步。');
+  assert.equal(line(8010, 8000), '平均每天步數 8010 步，和過去一年平均差不多。');
+  assert.equal(line(8000, null), '平均每天步數 8000 步，過去一年平均沒有資料可比較。');
+  assert.equal(baselineSentence('體重', '70 kg', ''), '體重 70 kg。');
+  for (const x of [line(9000, 8000), line(7000, 8000), line(8010, 8000), line(8000, null)]) {
+    assert.doesNotMatch(x, BANNED);
+  }
+});
+
+const BANNED = /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
 
 test('白話名稱與說明不含判斷用語', () => {
   for (const [k, v] of Object.entries(PLAIN)) {

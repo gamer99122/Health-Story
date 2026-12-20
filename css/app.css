@@ -372,3 +372,5 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .cmp-details { background: none; box-shadow: none; padding: 0; }
 @media (max-width: 560px) { main { padding: 4px 16px 32px; } .card .v { font-size: 1.5rem; } .metric, .story { padding: 16px; } }
 .health-days button { border-radius: 10px; }
+.tile.wide { grid-column: 1 / -1; }
+.tile.wide ul { list-style: none; padding: 0; display: grid; gap: 6px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }

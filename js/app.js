@@ -1,7 +1,7 @@
 // 主執行緒：畫面、期間比較、圖表。所有資料以 textContent 呈現，不使用 innerHTML。
 import { CATALOG, workoutName } from './core.js';
 import * as S from './stats.js';
-import { buildStories, versus, PLAIN } from './story.js';
+import { buildStories, versus, PLAIN, baselineSentence } from './story.js';
 import { fitWindow, trendBuckets } from './trend.js';
 
 const $ = (id) => document.getElementById(id);
@@ -447,7 +447,7 @@ function renderOverview() {
         h('span', { class: 'pro' }, `${m.label}：本期 ${fmt(m, pval(m, cur))}，${cmpName().slice(1)} ${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}。`),
         h('span', { class: 'simple-only' }, `${plainLabel(m)} ${fmt(m, pval(m, cur))}，${plainVersus(m, pval(m, cur), pval(m, prev))}。`)))
       : [h('li', {}, cr ? '沒有資料足夠且有變化的指標。' : '目前未設定比較期間。')]));
-  $('dash').replaceChildren(...dashTiles(s, e, cr), h('section', { class: 'tile' }, h('h3', {}, '重點變化'), summary));
+  $('dash').replaceChildren(...dashTiles(s, e, cr), h('section', { class: 'tile' }, h('h3', {}, '重點變化'), summary), ...[baselineTile()].filter(Boolean));
   const m = METRICS.get(st.metric);
   $('tMetric').value = st.metric ?? '';
   $('trend').replaceChildren(...(m ? metricBody(m) : []));
@@ -885,12 +885,27 @@ function storyPanel() {
 // ---------- 白話名稱、比較措辭與簡單圖（簡單模式用） ----------
 const plainOf = (m) => PLAIN[(m.type ?? '').replace(/^HK(Quantity|Category)TypeIdentifier/, '')];
 const plainLabel = (m) => (plainOf(m) ? m.label.replace(m.name, plainOf(m).name) : m.label).replace(/^日均/, '平均每天').replace('（每日最高）', '');
-function plainVersus(m, cur, prev) {
+function plainVersus(m, cur, prev, label = cmpLabel()) {
   const words = ['sum', 'dur', 'event', 'sleep'].includes(m.kind) ? ['多', '少'] : /BodyMass$/.test(m.type ?? '') ? ['重', '輕'] : ['高', '低'];
   const temp = (m.type ?? '').endsWith('WristTemperature');
   const f = m.percent ? (x) => `${nf(m.digits).format(x)} 個百分點` : (x) => fmt(m, x);
   // 百分比型以 0.5 個百分點、手腕溫度偏差以 0.1 °C 判斷「差不多」，其餘用相對 3%
-  return versus(cur, prev, cmpLabel(), f, words, m.percent ? 0.5 : temp ? 0.1 : null);
+  return versus(cur, prev, label, f, words, m.percent ? 0.5 : temp ? 0.1 : null);
+}
+
+// 固定視窗：截至資料最後一天，近 90 天對近 365 天（含前者）的平均；不跟期間選擇器走。
+// 只收平均或中位數類指標（總和、最大值會隨期間長度變大，低頻量測也沒有每日值可比）
+function baselineTile() {
+  const end = data.end, a = [end - 89, end], b = [end - 364, end];
+  const items = OVERVIEW.filter((m) => hasData(m) && !m.lowFreq && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind)).map((m) => {
+    const ser = series(m), c = S.periodStats(ser, ...a), p = S.periodStats(ser, ...b);
+    if (!c.valid || !p.valid || isLow(m, c) || isLow(m, p)) {
+      return h('li', {}, `${plainLabel(m)}：資料不足，暫不比較`);
+    }
+    return h('li', {}, baselineSentence(plainLabel(m), fmt(m, pval(m, c)), plainVersus(m, pval(m, c), pval(m, p), '過去一年平均')));
+  });
+  return items.length ? h('section', { class: 'tile wide' },
+    h('h3', {}, `近 90 天和過去一年平均比（${fmtRange(a)} 對 ${fmtRange(b)}）`), h('ul', {}, items)) : null;
 }
 const simpleGran = (s, e) => (e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day');
 const granLbl = (b, gran) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));

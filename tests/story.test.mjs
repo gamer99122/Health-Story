@@ -50,7 +50,29 @@ test('各主題內容', () => {
   }
 });
 
-const BANNED = /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
+test('週末對平日：睡眠與運動的句子，缺資料時略過', () => {
+  const mk = (sl, wo) => Object.fromEntries(buildStories({
+    ...base,
+    sleep: { valid: 90, med: 450, prev: 450, bed: '23:00', wake: '07:00', ...sl },
+    workouts: { count: 40, prev: 40, dur: 2000, topName: '步行', topCount: 20, ...wo },
+  }).map((x) => [x.key, x.text]));
+  const more = mk({ weekday: 420, weekend: 480 }, { weekday: 0.2, weekend: 0.5 });
+  assert.match(more.sleep, /週五、週六晚上一晚比平日多 1 小時/);
+  assert.match(more.workouts, /週末平均每天比平日多 0\.3 次/);
+  const less = mk({ weekday: 480, weekend: 450 }, {});
+  assert.match(less.sleep, /週五、週六晚上一晚比平日少 30 分/);
+  const same = mk({ weekday: 450, weekend: 452 }, { weekday: 0.3, weekend: 0.3 });
+  assert.match(same.sleep, /週五、週六晚上和其他晚上睡得差不多/);
+  assert.match(same.workouts, /週末和平日運動的次數差不多/);
+  // 沒帶週末／平日（期間太短或晚數不足）就不出現這句
+  const none = mk({ weekday: null, weekend: null }, { weekday: null, weekend: null });
+  assert.doesNotMatch(none.sleep + none.workouts, /週末/);
+  for (const t of [more.sleep, more.workouts, less.sleep, same.sleep, same.workouts]) {
+    assert.doesNotMatch(t, BANNED);
+  }
+});
+
+const BANNED =/好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
 
 test('白話名稱與說明不含判斷用語', () => {
   for (const [k, v] of Object.entries(PLAIN)) {

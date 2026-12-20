@@ -67,6 +67,14 @@ export const PLAIN = {
 
 const few = (valid, days) => (valid < days / 2 ? `這段期間只有 ${valid} 天有紀錄。` : '');
 const join = (...parts) => parts.filter(Boolean).join('，');
+// 週末對平日的一句話；任一邊沒有資料就略過
+function weekendLine(cur, prev, fmt, label, same) {
+  if (cur == null || prev == null) {
+    return '';
+  }
+  const v = versus(cur, prev, '平日', fmt);
+  return v.startsWith('和') ? same : `${label}${v}。`;
+}
 
 // ctx 由畫面層整理好；缺的主題整則略過
 export function buildStories(ctx) {
@@ -79,16 +87,14 @@ export function buildStories(ctx) {
     if (st.best) {
       t += `走最多的一天是 ${st.best.date}，共 ${steps(st.best.v)}。`;
     }
-    if (st.weekday != null && st.weekend != null) {
-      const v = versus(st.weekend, st.weekday, '平日', steps);
-      t += v.startsWith('和') ? '週末和平日走得差不多。' : `週末平均每天${v}。`;
-    }
+    t += weekendLine(st.weekend, st.weekday, steps, '週末平均每天', '週末和平日走得差不多。');
     out.push({ key: 'steps', title: '走路', text: t + few(st.valid, days) });
   }
   const sl = ctx.sleep;
   if (sl?.valid) {
     const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.med)}`, versus(sl.med, sl.prev, cmp, hm)) + '。';
-    out.push({ key: 'sleep', title: '睡眠', text: t + few(sl.valid, days) });
+    const wk = weekendLine(sl.weekend, sl.weekday, hm, '週五、週六晚上一晚', '週五、週六晚上和其他晚上睡得差不多。');
+    out.push({ key: 'sleep', title: '睡眠', text: t + wk + few(sl.valid, days) });
   }
   const wo = ctx.workouts;
   if (wo?.count) {
@@ -97,6 +103,8 @@ export function buildStories(ctx) {
     if (wo.topName) {
       t += `最常做的是${wo.topName}（${times(wo.topCount)}）。`;
     }
+    const rate = (v) => `${nfd(1).format(v)} 次`;
+    t += weekendLine(wo.weekend, wo.weekday, rate, '週末平均每天', '週末和平日運動的次數差不多。');
     out.push({ key: 'workouts', title: '運動', text: t });
   }
   const hr = ctx.rhr;

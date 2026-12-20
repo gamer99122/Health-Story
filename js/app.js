@@ -809,7 +809,11 @@ function storyPanel() {
   const slp = stat('sleep');
   if (slp) {
     const sc = S.sleepClock(slp.ser, s, e);
-    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake) };
+    // 週末＝週五、週六晚上（以醒來那天判斷，同睡眠頁）；兩邊都至少 3 晚才比較
+    const wkEnd = (d) => S.weekday(d) >= 5;
+    const sa = S.sleepClock(slp.ser, s, e, (d) => !wkEnd(d)), sb = S.sleepClock(slp.ser, s, e, wkEnd);
+    const wk = sa.n >= 3 && sb.n >= 3;
+    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk ? sa.asleep : null, weekend: wk ? sb.asleep : null };
     charts.sleep = tint(barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
     links.sleep = 'sleep';
   }
@@ -822,7 +826,16 @@ function storyPanel() {
       perDay.set(w.day, { v: (perDay.get(w.day)?.v ?? 0) + 1 });
     }
     const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-    ctx.workouts = { count: wos.length, prev: cr && data.workouts.some((w) => w.day >= cr[0] && w.day <= cr[1]) ? inR(cr[0], cr[1]).length : null, dur: S.workoutStats(wos).dur, topName: workoutName(top), topCount: counts[top] };
+    // 每個日曆天平均幾次：週末（六、日）對平日；期間短於 14 天不比較
+    const nDays = [0, 0], nWo = [0, 0];
+    for (let d = s; d <= e; d++) {
+      nDays[+(S.weekday(d) >= 5)]++;
+    }
+    for (const w of wos) {
+      nWo[+(S.weekday(w.day) >= 5)]++;
+    }
+    const wkRate = e - s + 1 >= 14;
+    ctx.workouts = { weekday: wkRate ? nWo[0] / nDays[0] : null, weekend: wkRate ? nWo[1] / nDays[1] : null, count: wos.length, prev: cr && data.workouts.some((w) => w.day >= cr[0] && w.day <= cr[1]) ? inR(cr[0], cr[1]).length : null, dur: S.workoutStats(wos).dur, topName: workoutName(top), topCount: counts[top] };
     charts.workouts = tint(barChart(S.buckets(perDay, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b.sum : 0, text: `${b.n ? b.sum : 0} 次` })), '各時段運動次數'), 'var(--s2)');
     links.workouts = 'workouts';
   }

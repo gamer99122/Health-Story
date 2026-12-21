@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080   # PowerShell 版
 node tools/demo.mjs C:\temp\demo.zip                # 產生約 18 個月的虛構展示 ZIP，用來試介面
 node tools/synth.mjs C:\temp\synthetic.zip 1200     # 產生約 1.2 GB XML 的合成大檔
 node tools/bench.mjs C:\temp\synthetic.zip          # 用同一套解析程式量測耗時與記憶體
-node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 無頭 Edge／Chrome 驗收（先依 README 用 IIS Express 起站）
+node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無頭 Edge／Chrome 驗收（先用 start.bat 或 serve.ps1 起站）
 ```
 
 不能從 `file://` 開啟（ES module 與 Worker 的限制），一定要經由 HTTP 提供。
@@ -49,10 +49,10 @@ node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 無�
 
 ## 必須維持的限制
 
-- **隱私**：CSP 設定為 `connect-src 'none'`，不得新增任何網路請求、上傳或外部資源。CSP 字串在 `index.html`（meta）、`web.config`、`serve.ps1`、`tools/local-server.mjs` 四處各有一份，修改時要一起改。
+- **隱私**：CSP 設定為 `connect-src 'none'`，不得新增任何網路請求、上傳或外部資源。CSP 字串在 `index.html`（meta）、`serve.ps1`、`tools/local-server.mjs` 三處各有一份，修改時要一起改（`tests/csp.test.mjs` 會檢查三份一致）。
 - **XSS**：檔案內容（例如來源名稱）一律用 `textContent`／`h()` 輸出，不使用 `innerHTML`。
 - **XML 安全**：略過內嵌 DTD，不展開外部或自訂實體；不把整個檔案轉成字串，也不載入 DOM。
 - **記憶體**：大檔（1.2 GB XML）的分頁記憶體峰值要低於 1 GB。解壓緩衝用完立即釋放，長期保存的字串要複製成獨立字串。
 - **用語**（規格限制，`tests/story.test.mjs` 會檢查）：只描述資料，不判斷好壞、不做因果推論、不給建議、不拿醫學標準比較。
-- **部署**：`deploy.ps1` 只複製 `index.html`、`css/`、`js/`、`web.config`。新增網站檔案時要放在這些位置，並確認 `local-server.mjs` 的 `allowed` 規則與 `serve.ps1` 的副檔名清單能提供該檔案。
+- **提供檔案**：專案不做 IIS 部署（已移除 `web.config`、`deploy.ps1`），只在本機以 `start.bat`／`serve.ps1` 提供。新增網站檔案時放在 `index.html`、`css/`、`js/`，並確認 `local-server.mjs` 的 `allowed` 規則與 `serve.ps1` 的副檔名清單能提供該檔案。
 - 不得提交真實健康 ZIP／XML 或截圖（`.gitignore` 已排除 `*.zip`、`*.xml`），測試只用合成資料。

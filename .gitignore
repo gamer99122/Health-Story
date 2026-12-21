@@ -2,5 +2,4 @@
 *.zip
 apple_health_export/
 *.xml
-!web.config
 node_modules/

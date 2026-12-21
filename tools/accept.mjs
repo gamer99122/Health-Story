@@ -1,6 +1,6 @@
 // 瀏覽器驗收（規格 §7.6、§8）：以 DevTools 協定驅動無頭 Edge／Chrome，只輸出計時、記憶體與通過與否，不輸出健康內容。
 // 用法：node tools/accept.mjs <edge|chrome> <網站網址> <大檔.zip>
-// 例：node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip
+// 例：node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

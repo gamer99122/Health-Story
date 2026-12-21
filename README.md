@@ -60,13 +60,11 @@
   - 大檔匯入時間與記憶體峰值、單日查詢。
   - 取消、換檔、清除、重整、兩分頁。
   - 損毀檔、來源含 HTML、網路請求檢查。
-- `deploy.ps1`：只複製網站本體（`index.html`、`css/`、`js/`、`web.config`）到部署目錄。
 - 降低分頁記憶體：解壓緩衝用完立即釋放；長期保存的字串複製成獨立字串。
 - 取消即時生效：解析時每 50 ms 讓出事件迴圈，讓 `worker.terminate()` 不必等 2 秒的強制中止。
 
 **尚未驗證**
 - 以真實 ZIP 驗收（需持有人在本機執行）。
-- 正式 IIS 站台。
 - 16 GB 記憶體的電腦與手機瀏覽器。
 
 ## 本機啟動（Windows）
@@ -83,33 +81,9 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8080
 
 然後用 Edge 或 Chrome 開啟 http://localhost:8080/ 。這個伺服器只監聽 localhost，也只提供 html、js、css 等網頁檔，不會提供 zip。
 
-## IIS 部署
+## 部署
 
-1. 確認 IIS 已啟用「靜態內容」功能（Windows 功能 → Internet Information Services → World Wide Web 服務 → 一般 HTTP 功能 → 靜態內容）。
-2. 以系統管理員身分在專案資料夾執行下面這行，只複製網站本體，不會帶到 ZIP、tests、tools：
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\inetpub\apple-health
-   ```
-3. 在「IIS 管理員」新增網站：
-   - 實體路徑：`C:\inetpub\apple-health`
-   - 繫結：HTTPS，並選擇伺服器憑證
-   - 也可以用命令列建立：
-     ```powershell
-     & "$env:windir\System32\inetsrv\appcmd.exe" add site /name:AppleHealth /physicalPath:C:\inetpub\apple-health /bindings:https/*:443:你的主機名稱
-     ```
-     HTTPS 憑證仍需在 IIS 管理員的繫結中指定。
-4. `web.config` 已設定 `.js` 的 MIME 類型、CSP、`nosniff`、`no-referrer`，並隱藏 `tests`、`tools`。
-5. 不需 ASP.NET 或任何伺服器端程式；網站沒有上傳端點。
-6. 更新版本時重跑步驟 2 即可。
-
-**部署前先在本機以 IIS Express 驗證**（不改動系統設定）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\temp\site
-& "C:\Program Files\IIS Express\iisexpress.exe" /path:C:\temp\site /port:8792 /systray:false
-```
-
-然後開啟 http://localhost:8792/ 。
+本專案只提供本機執行（`start.bat` 或 `serve.ps1`），不附 IIS 部署檔（已移除 `web.config`、`deploy.ps1`）。網站本體是 `index.html`、`css/`、`js/`，沒有上傳端點，也不需要任何伺服器端程式；若要放到其他靜態主機，需自行補上 `.js` 的 MIME 類型與 CSP 標頭（內容見 `serve.ps1`，必須含 `connect-src 'none'`）。
 
 ## 測試
 
@@ -120,14 +94,14 @@ node --test tests/core.test.mjs                    # 規格 §8 的案例（含�
 node --test tests/story.test.mjs                   # 重點故事的白話措辭，以及不出現好壞判斷或建議用語
 node tools/synth.mjs C:\temp\synthetic.zip 1200    # 產生約 1.2 GB XML 的合成 ZIP（全為虛構資料）
 node tools/bench.mjs C:\temp\synthetic.zip         # 用同一套解析程式碼量測耗時與記憶體峰值
-node tools/accept.mjs edge http://localhost:8792/ C:\temp\synthetic.zip   # 瀏覽器驗收（需先啟動網站，見 ACCEPTANCE.md）
+node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 瀏覽器驗收（需先用 start.bat 啟動網站，見 ACCEPTANCE.md）
 ```
 
 **用你的真實 ZIP 驗收**（只輸出筆數、耗時、記憶體與通過與否，不輸出健康內容）：
 
 ```powershell
 node tools/bench.mjs 書き出したデータ.zip
-node tools/accept.mjs edge http://localhost:8792/ E:\Code\健康數據\書き出したデータ.zip
+node tools/accept.mjs edge http://localhost:8080/ E:\Code\健康數據\書き出したデータ.zip
 ```
 
 **實測結果**

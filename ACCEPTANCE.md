@@ -2,6 +2,8 @@
 
 紀錄日期：2026-12-18。所有測試只使用合成資料（`tools/synth.mjs` 產生或測試內建），未使用任何真實健康資料。
 
+> 註：2026-12 之後專案已移除 IIS 部署檔（`web.config`、`deploy.ps1`）。下文的「網站伺服器」與「web.config」兩處是當時在 IIS Express 上驗收的歷史紀錄；之後的重現方式改用本機伺服器，見文末。
+
 ## 測試環境
 
 | 項目 | 內容 |
@@ -72,7 +74,6 @@
   - 真實的中日文來源名稱
   - 真實資料中的單位字串（是否出現「未支援單位」）
   - 真實檔的記憶體餘裕
-- 正式 IIS 站台（本機已安裝 IIS，但建站會改動系統設定，尚未執行）。
 - 16 GB 記憶體的電腦、有畫面（非無頭）的瀏覽器、手機瀏覽器。
 - 結果與 Apple「健康」App 顯示值的一致性：本工具的計算規則與 Apple 不同，不宣稱一致。
 
@@ -81,8 +82,7 @@
 ```powershell
 node --test tests/core.test.mjs
 node tools/synth.mjs C:\temp\synthetic.zip 1200
-powershell -ExecutionPolicy Bypass -File deploy.ps1 -Target C:\temp\site
-& "C:\Program Files\IIS Express\iisexpress.exe" /path:C:\temp\site /port:8792 /systray:false   # 另開視窗
-node tools/accept.mjs edge   http://localhost:8792/ C:\temp\synthetic.zip
-node tools/accept.mjs chrome http://localhost:8792/ C:\temp\synthetic.zip
+node tools/local-server.mjs 8080   # 另開視窗（或雙擊 start.bat）
+node tools/accept.mjs edge   http://localhost:8080/ C:\temp\synthetic.zip
+node tools/accept.mjs chrome http://localhost:8080/ C:\temp\synthetic.zip
 ```

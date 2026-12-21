@@ -608,6 +608,17 @@ function sleepRhythm(ser, s, e) {
   return out;
 }
 
+// 心臟頁每日平均類指標：每月的中位數、中間一半與最低最高（月份有資料少於 5 天不列）
+function heartMonthly(m, ser, s, e) {
+  const rows = S.monthlyMedians(ser, s, e);
+  if (rows.length < 2) {
+    return [];
+  }
+  const f = (v) => nf(m.digits ?? 0).format(v);
+  return [h('p', { class: 'chart-title' }, `每月${plainLabel(m)}（日值的中位數，單位 ${m.unit}）`),
+    table(['月份', '中位數', '中間一半', '最低～最高', '有資料天數'], rows.map((r) => [r.ym.replace('-', '/'), f(r.med), `${f(r.q1)}～${f(r.q3)}`, `${f(r.min)}～${f(r.max)}`, String(r.days)]))];
+}
+
 // 身體組成：低頻量測的期間最低最高、每週平均變化與每月首末（身高不列）
 function bodyExtras(m, ser, s, e) {
   const fl = S.firstLast(ser, s, e), { min, max } = S.extremeDays(ser, s, e);
@@ -1094,6 +1105,9 @@ function metricBody(m) {
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.tab) ? metricDetails(m, ser, s, e) : [])));
   if (m.kind === 'sleep') {
     out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)), ...sleepRhythm(ser, s, e));
+  }
+  if (m.tab === 'heart' && m.kind === 'avg' && !m.lowFreq && m.key !== Q + 'HeartRate') {
+    out.push(h('div', { class: 'pro' }, ...heartMonthly(m, ser, s, e)));
   }
   if (m.lowFreq && !/Height$/.test(m.type ?? '')) {
     out.push(h('div', { class: 'pro' }, ...bodyExtras(m, ser, s, e)));

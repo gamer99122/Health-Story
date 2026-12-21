@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyFirstLast, extremeDays } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, extremeDays } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -490,6 +490,15 @@ test('三圈達標習慣與自訂目標天數', () => {
   // 自訂目標：第 3 天沒紀錄會中斷連續
   const ser = new Map([[1, { v: 10 }], [2, { v: 12 }], [4, { v: 20 }], [5, { v: 9 }]]);
   assert.deepEqual(goalDays(ser, 1, 5, 10), { met: 3, valid: 4, longest: 2 });
+});
+
+test('每月日值中位數', () => {
+  const d0 = parseDay('2026-01-01');
+  // 1 月 5 天（50、52、54、56、100）、2 月只有 2 天（不列）
+  const ser = new Map([50, 52, 54, 56, 100].map((v, i) => [d0 + i, { v }]));
+  ser.set(parseDay('2026-02-01'), { v: 60 });
+  ser.set(parseDay('2026-02-02'), { v: 61 });
+  assert.deepEqual(monthlyMedians(ser, d0, parseDay('2026-02-28')), [{ ym: '2026-01', days: 5, med: 54, q1: 52, q3: 56, min: 50, max: 100 }]);
 });
 
 test('每週平均心率與累計距離', () => {

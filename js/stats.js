@@ -325,6 +325,21 @@ export function monthlyFirstLast(series, start, end) {
   return [...by.values()];
 }
 
+// 每月日值的中位數、中間一半（25%～75%）與最低最高；有資料天數少於 minDays 的月份不列
+export function monthlyMedians(series, start, end, minDays = 5) {
+  const by = new Map();
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      const ym = dayStr(d).slice(0, 7);
+      by.set(ym, [...(by.get(ym) ?? []), x.v]);
+    }
+  }
+  return [...by].filter(([, a]) => a.length >= minDays).map(([ym, a]) => ({
+    ym, days: a.length, med: median(a), q1: quantile(a, 0.25), q3: quantile(a, 0.75), min: Math.min(...a), max: Math.max(...a),
+  }));
+}
+
 // 期間內日值（當日平均）最低與最高的日子
 export function extremeDays(series, start, end) {
   let min = null, max = null;

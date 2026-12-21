@@ -1220,7 +1220,94 @@ function explorePanel() {
   const metrics = explorerMetrics();
   return [h('section', { class: 'metric' }, h('h3', {}, '趨勢與比較'),
     metrics.length ? trendExplorer([metrics.find((m) => m.key === Q + 'StepCount') ?? metrics[0]], metrics)
-      : h('p', {}, '沒有可繪製趨勢的紀錄。'))];
+      : h('p', {}, '沒有可繪製趨勢的紀錄。')),
+  ...(metrics.length > 1 ? [relationSection(metrics), rankSection(metrics)].filter(Boolean) : [])];
+}
+
+// 散布圖：每個點是一天的（X, Y）；座標範圍用兩軸最小到最大並留白
+function scatter(pairs, mx, my) {
+  const W = 600, H = 260, L = 12, R = 12, T = 12, B = 34;
+  const xs = pairs.map((p) => p[0]), ys = pairs.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const px = padOf(x0, x1), py = padOf(y0, y1);
+  const x = (v) => L + ((v - (x0 - px)) / (x1 - x0 + 2 * px)) * (W - L - R), y = (v) => T + (H - T - B) * (1 - (v - (y0 - py)) / (y1 - y0 + 2 * py));
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'points', role: 'img', 'aria-label': `${plainLabel(mx)}與${plainLabel(my)}的散布圖` });
+  svg.append(sv('line', { class: 'grid', x1: L, x2: W - R, y1: H - B, y2: H - B }), sv('line', { class: 'grid', x1: L, x2: L, y1: T, y2: H - B }));
+  for (const [a, b] of pairs) {
+    svg.append(sv('circle', { class: 'dot sm', cx: x(a), cy: y(b), r: 3.5, opacity: 0.65 }));
+  }
+  svg.append(sv('text', { class: 'axis', x: L, y: H - 18, 'text-anchor': 'start' }, trendValue(mx, x0)), sv('text', { class: 'axis', x: W - R, y: H - 18, 'text-anchor': 'end' }, trendValue(mx, x1)),
+    sv('text', { class: 'axis', x: W / 2, y: H - 4, 'text-anchor': 'middle' }, `→ ${plainLabel(mx)}`),
+    sv('text', { class: 'axis', x: L + 4, y: T + 10, 'text-anchor': 'start' }, `↑ ${plainLabel(my)} ${trendValue(my, y1)}`),
+    sv('text', { class: 'axis', x: L + 4, y: H - B - 4, 'text-anchor': 'start' }, trendValue(my, y0)));
+  return h('div', { class: 'chartbox' }, svg);
+}
+
+// 兩項指標的關係：散布圖、相關係數，以及運動日與休息日的差異。只描述數字，不推論原因
+function relationSection(metrics) {
+  const [s, e] = st.range;
+  const find = (k) => metrics.find((m) => m.key === k);
+  let mx = find('sleep') ?? metrics[0], my = find(Q + 'RestingHeartRate') ?? metrics.find((m) => m !== mx), lag = false;
+  const body = h('div');
+  const pick = (label, get, set) => {
+    const sel = h('select', { 'aria-label': label, onchange: () => {
+      set(metrics.find((m) => m.key === sel.value));
+      paint();
+    } }, optionList(metrics));
+    sel.value = get().key;
+    return h('label', {}, `${label} `, sel);
+  };
+  function paint() {
+    const sx = trendSeries(mx), sy = trendSeries(my), L = lag ? 1 : 0, pairs = [];
+    for (let d = s; d <= e; d++) {
+      const a = sx.get(d)?.v, b = sy.get(d + L)?.v;
+      if (a != null && b != null) {
+        pairs.push([a, b]);
+      }
+    }
+    const out = [];
+    const c = S.pearson(pairs);
+    if (pairs.length < 3 || mx === my) {
+      out.push(h('p', { class: 'muted' }, mx === my ? '請選兩個不同的指標。' : `${fmtRange([s, e])} 內兩項同時有紀錄的天數只有 ${pairs.length} 天，不足以畫圖。`));
+    } else {
+      const dir = c && Math.abs(c.r) >= 0.3 ? (c.r > 0 ? `${plainLabel(mx)}較高的日子，${plainLabel(my)}也傾向較高` : `${plainLabel(mx)}較高的日子，${plainLabel(my)}傾向較低`) : '看不出明顯一起變動的方向';
+      out.push(scatter(pairs, mx, my),
+        h('p', {}, c ? `共 ${c.n} 天，相關係數 r = ${c.r.toFixed(2)}：${dir}。` : `共 ${pairs.length} 天（少於 10 天，或其中一項完全沒變化，不計算相關係數）。`),
+        h('p', { class: 'muted' }, '相關係數只描述兩項數字是否一起變動（-1 到 1），不代表其中一項造成另一項；兩項也可能都受第三件事影響。'));
+    }
+    if (data.workouts.length && !['workouts', 'workoutMinutes'].includes(my.key)) {
+      const days = new Set(data.workouts.map((w) => w.day));
+      const g = S.splitMedians(sy, s, e, (d) => days.has(d), L);
+      out.push(h('p', { class: 'chart-title' }, `運動日與休息日的${plainLabel(my)}${lag ? '（取運動日的隔天）' : ''}`),
+        g.a.n >= 5 && g.b.n >= 5
+          ? table(['', '天數', '中位數'], [['有運動的日子', g.a.n, trendValue(my, g.a.med)], ['沒運動的日子', g.b.n, trendValue(my, g.b.med)]])
+          : h('p', { class: 'muted' }, `有運動的日子 ${g.a.n} 天、沒運動的日子 ${g.b.n} 天，其中一組少於 5 天，不列出比較。`));
+    }
+    body.replaceChildren(...out);
+  }
+  const lagBox = h('label', {}, h('input', { type: 'checkbox', onchange: (ev) => {
+    lag = ev.target.checked;
+    paint();
+  } }), ' 第二項取隔天的值（例如睡眠對隔天）');
+  paint();
+  return h('section', { class: 'metric' }, h('h3', {}, '兩項指標的關係'),
+    h('p', { class: 'about' }, `依上方期間 ${fmtRange([s, e])}，只用兩項同一天都有紀錄的日子。睡眠記在醒來那天。`),
+    h('div', { class: 'controls' }, pick('第一項（橫軸）', () => mx, (m) => (mx = m)), pick('第二項（縱軸）', () => my, (m) => (my = m)), lagBox), body);
+}
+
+// 最近一個完整週在近 52 週的名次（由高到低），不受上方期間影響
+function rankSection(metrics) {
+  const end = data.last, rows = [];
+  for (const m of metrics.filter((x) => !x.lowFreq && !['clock', 'max'].includes(x.kind))) {
+    const full = trendBuckets(trendSeries(m), end - 7 * 53, end, 'week', m.kind).filter((b) => b.to - b.from === 6);
+    const last = full[full.length - 1], vals = full.filter((b) => b.v != null).map((b) => b.v);
+    if (last?.v != null && vals.length >= 8) {
+      rows.push([plainLabel(m), trendValue(m, last.v), `第 ${S.rankHigh(vals, last.v)} 高／共 ${vals.length} 週`]);
+    }
+  }
+  return rows.length ? h('section', { class: 'metric' }, h('h3', {}, '最近一週的名次'),
+    h('p', { class: 'about' }, '每項指標最近一個完整週，在近 52 週（有紀錄的週）中由高到低排第幾；只是排序，不是好壞。'),
+    table(['指標', '最近完整一週', '名次'], rows)) : null;
 }
 
 function trendExplorer(initial, choices = null) {

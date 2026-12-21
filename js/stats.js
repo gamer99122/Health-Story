@@ -383,6 +383,37 @@ export function workoutStreaks(days, start, end) {
   return { active, days: end - start + 1, longestRun, runEnd, longestGap };
 }
 
+// 皮爾森相關係數（只描述兩者是否一起變動，不代表因果）；樣本少於 minN 或任一邊完全沒變化時回傳 null
+export function pearson(pairs, minN = 10) {
+  const n = pairs.length;
+  if (n < minN) {
+    return null;
+  }
+  const mx = pairs.reduce((a, [x]) => a + x, 0) / n, my = pairs.reduce((a, [, y]) => a + y, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const [x, y] of pairs) {
+    sxy += (x - mx) * (y - my);
+    sxx += (x - mx) ** 2;
+    syy += (y - my) ** 2;
+  }
+  return sxx > 0 && syy > 0 ? { n, r: sxy / Math.sqrt(sxx * syy) } : null;
+}
+
+// 期間內依「該天是否屬於某集合」把序列分兩組（a：屬於、b：不屬於），各回傳筆數與中位數；lag 為取值要往後平移幾天
+export function splitMedians(ser, start, end, inSet, lag = 0) {
+  const a = [], b = [];
+  for (let d = start; d <= end; d++) {
+    const v = ser.get(d + lag)?.v;
+    if (v != null) {
+      (inSet(d) ? a : b).push(v);
+    }
+  }
+  return { a: { n: a.length, med: median(a) }, b: { n: b.length, med: median(b) } };
+}
+
+// 由高到低的名次：比 v 大的個數 + 1（同值並列取較前）
+export const rankHigh = (vals, v) => 1 + vals.filter((x) => x > v).length;
+
 // 每週平均心率：各次平均心率依運動時間加權；沒有 hr.avg 的場次不計
 export function weeklyHr(list) {
   const by = new Map();

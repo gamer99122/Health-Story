@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -437,6 +437,20 @@ test('運動規律與每週配速', () => {
   assert.equal(p.length, 1);
   assert.equal(p[0].v, 300);
   assert.equal(p[0].n, 2);
+});
+
+test('相關係數、分組中位數與名次', () => {
+  const line = Array.from({ length: 12 }, (_, i) => [i, 2 * i + 1]);
+  assert.ok(Math.abs(pearson(line).r - 1) < 1e-9);
+  assert.ok(Math.abs(pearson(line.map(([x, y]) => [x, -y])).r + 1) < 1e-9);
+  assert.equal(pearson(line.slice(0, 5)), null); // 樣本太少
+  assert.equal(pearson(line.map(([x]) => [x, 3])), null); // 一邊完全沒變化
+  const ser = new Map([[1, { v: 10 }], [2, { v: 20 }], [3, { v: 30 }], [4, { v: 50 }]]);
+  // 集合＝第 1、3 天，取隔天的值：第 1 天→20、第 3 天→50 歸 a；第 2 天→30 歸 b
+  const g = splitMedians(ser, 1, 3, (d) => d === 1 || d === 3, 1);
+  assert.deepEqual(g, { a: { n: 2, med: 35 }, b: { n: 1, med: 30 } });
+  assert.equal(rankHigh([5, 9, 9, 1], 9), 1);
+  assert.equal(rankHigh([5, 9, 9, 1], 5), 3);
 });
 
 test('每週平均心率與累計距離', () => {

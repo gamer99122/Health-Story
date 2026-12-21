@@ -666,7 +666,7 @@ function metricDetails(m, ser, s, e) {
     });
     out.push(h('p', { class: 'chart-title' }, `最近 ${recent.length} 天：每天最低到最高（圓點是當天平均，單位 ${m.unit}）`),
       h('div', { class: 'diary story-chart', role: 'list' }, rows));
-    out.push(h('p', { class: 'about' }, `一般一天最低大約 ${f(S.median(days.map(([, x]) => x.min)))}、最高大約 ${f(S.median(days.map(([, x]) => x.max)))}。運動時心跳會上升，最高值多半出現在運動或走動的時候。`));
+    out.push(h('p', { class: 'about' }, `一般一天最低大約 ${f(S.median(days.map(([, x]) => x.min)))}、最高大約 ${f(S.median(days.map(([, x]) => x.max)))}。${m.key === Q + 'HeartRate' ? '運動時心跳會上升，最高值多半出現在運動或走動的時候。' : ''}`));
   } else {
     out.push(h('p', { class: 'chart-title' }, `最近 ${recent.length} 天`),
       ['sum', 'dur'].includes(m.kind)
@@ -1091,11 +1091,11 @@ function metricBody(m) {
 
   out.push(trendExplorer([m]));
   out.push(h('div', { class: 'simple-only' },
-    ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : m.tab === 'activity' || m.tab === 'heart' ? metricDetails(m, ser, s, e) : [])));
+    ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.tab) ? metricDetails(m, ser, s, e) : [])));
   if (m.kind === 'sleep') {
     out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)), ...sleepRhythm(ser, s, e));
   }
-  if (m.tab === 'body' && m.lowFreq && !/Height$/.test(m.type ?? '')) {
+  if (m.lowFreq && !/Height$/.test(m.type ?? '')) {
     out.push(h('div', { class: 'pro' }, ...bodyExtras(m, ser, s, e)));
   }
   if (m.kind === 'sum' || m.kind === 'dur') {

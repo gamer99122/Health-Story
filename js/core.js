@@ -428,7 +428,6 @@ export function createScanner(onOpen, onClose) {
         throw new UserError('XML 標籤過長或格式錯誤。');
       }
     },
-    rest: () => buf,
   };
 }
 

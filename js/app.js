@@ -428,8 +428,9 @@ function renderOverview() {
     const fl = m.lowFreq ? S.firstLast(ser, s, e) : null;
     const n = fl ? (fl.n ? `${fl.n} 筆，最近 ${fmtDay(fl.last.d)}` : '本期無量測') : `有資料 ${cur.valid}／${cur.days} 天${hasSrc(m) && m.kind !== 'sleep' && cur.valid ? `，合計 ${fmt(m, cur.total)}` : ''}`;
     return tint(h('button', { type: 'button', class: 'card', 'aria-label': `${m.label}，前往${TABS.find((t) => t[0] === m.tab)[1]}頁籤`, onclick: () => openTab(m.tab, m.key) },
-      h('div', { class: 'k' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
-      h('div', { class: 'v' }, fmt(m, pval(m, cur))),
+      h('div', { class: 'head' },
+        h('div', {}, h('div', { class: 'k' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))), h('div', { class: 'v' }, fmt(m, pval(m, cur)))),
+        fl || !cur.days ? null : gauge((cur.valid / cur.days) * 100)),
       h('div', { class: 'd pro' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
       cr ? h('div', { class: 'd simple-only' }, plainVersus(m, pval(m, cur), prev?.valid ? pval(m, prev) : null)) : null,
       spark(m, ser, s, e),
@@ -477,11 +478,29 @@ function spark(m, ser, s, e) {
   return svg;
 }
 
+// 單圈綠→紫漸層儀表（總覽卡片）：圈長＝有資料天數占期間的比例，純描述資料完整度，文字已寫出天數
+function gauge(p) {
+  const id = `gg${ringUid++}`;
+  const svg = sv('svg', { viewBox: '0 0 72 72', class: 'gauge', 'aria-hidden': 'true', focusable: 'false' });
+  const grad = sv('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 });
+  grad.append(sv('stop', { class: 'gg-a', offset: 0 }), sv('stop', { class: 'gg-b', offset: 1 }));
+  svg.append(sv('defs'), sv('circle', { class: 'track', cx: 36, cy: 36, r: 30 }));
+  svg.firstChild.append(grad);
+  if (p > 0) {
+    svg.append(sv('circle', { class: 'arc', cx: 36, cy: 36, r: 30, pathLength: 100, stroke: `url(#${id})`, 'stroke-dasharray': `${p.toFixed(1)} 100`, transform: 'rotate(-90 36 36)' }));
+  }
+  svg.append(sv('text', { class: 'center', x: 36, y: 36, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, `${Math.round(p)}%`));
+  return svg;
+}
+
 // 達標率長條：文字已寫出比例，長條只輔助
 const meter = (label, [a, b], color) => {
-  const bar = tint(h('span'), color);
-  bar.style.width = b ? `${(a / b) * 100}%` : '0';
-  return h('div', { class: 'meter-row' }, h('span', {}, label), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
+  const ring = tint(sv('svg', { viewBox: '0 0 36 36', class: 'mini', 'aria-hidden': 'true', focusable: 'false' }), color);
+  ring.append(sv('circle', { class: 'track', cx: 18, cy: 18, r: 14 }));
+  if (b && a > 0) {
+    ring.append(sv('circle', { class: 'arc', cx: 18, cy: 18, r: 14, pathLength: 100, 'stroke-dasharray': `${((a / b) * 100).toFixed(1)} 100`, transform: 'rotate(-90 18 18)' }));
+  }
+  return h('div', { class: 'meter-row' }, ring, h('span', {}, label), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
 };
 
 const wd = (d) => `${md(d)}（${'一二三四五六日'[S.weekday(d)]}）`;
@@ -751,17 +770,28 @@ function pointLine(pts, s, e, txt, aria) {
 }
 
 // 同心圓環：每圈長度 = 完成比例；旁邊直接列出名稱與數字，不只靠顏色辨識
-function ringsChart(items) {
-  const S0 = 200, c = S0 / 2, sw = 16;
+let ringUid = 0; // 每張圖的漸層 id 必須唯一
+function ringsChart(items, center) {
+  const S0 = 200, c = S0 / 2, sw = 16, uid = ringUid++;
   const svg = sv('svg', { viewBox: `0 0 ${S0} ${S0}`, class: 'rings', 'aria-hidden': 'true', focusable: 'false' });
+  const defs = sv('defs');
+  svg.append(defs);
   items.forEach(([, [a, b], cls], i) => {
     const r = c - sw / 2 - 2 - i * (sw + 4);
     const p = b ? (a / b) * 100 : 0;
     svg.append(sv('circle', { class: 'track', cx: c, cy: c, r }));
     if (p > 0) {
-      svg.append(sv('circle', { class: 'arc ' + cls, cx: c, cy: c, r, pathLength: 100, 'stroke-dasharray': `${p.toFixed(1)} 100`, transform: `rotate(-90 ${c} ${c})` }));
+      // 弧線由淡到濃的同色系漸層；圈的身分仍靠顏色與右側清單對應
+      const id = `rg${uid}-${i}`;
+      const grad = sv('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 });
+      grad.append(sv('stop', { class: `g-a ${cls}`, offset: 0 }), sv('stop', { class: `g-b ${cls}`, offset: 1 }));
+      defs.append(grad);
+      svg.append(sv('circle', { class: 'arc', cx: c, cy: c, r, pathLength: 100, stroke: `url(#${id})`, 'stroke-dasharray': `${p.toFixed(1)} 100`, transform: `rotate(-90 ${c} ${c})` }));
     }
   });
+  if (center) {
+    svg.append(sv('text', { class: 'center', x: c, y: c - 2, 'text-anchor': 'middle' }, center[0]), sv('text', { class: 'center-sub', x: c, y: c + 18, 'text-anchor': 'middle' }, center[1]));
+  }
   const list = h('ul', { class: 'ring-list' }, items.map(([name, [a, b], cls]) =>
     h('li', {}, h('i', { class: cls }), h('span', {}, `${name}圈`), h('b', {}, b ? `${Math.round((a / b) * 100)}%` : '—'), h('small', {}, b ? `${a}／${b} 天完成` : '無紀錄'))));
   return h('div', { class: 'ring-wrap' }, svg, list);
@@ -777,7 +807,7 @@ function ringsSimple(s, e) {
   return {
     ctx: { all: r.all[0], total: r.all[1], rates: { move: pct(r.move), exercise: pct(r.exercise), stand: pct(r.stand) }, best },
     chart: h('div', {},
-      ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']]),
+      ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']], r.all[1] ? [`${pct(r.all)}%`, '三圈全達'] : null),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
       tint(barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'), 'var(--s3)')),
   };

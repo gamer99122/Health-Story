@@ -1957,6 +1957,109 @@ function onePro(cur) {
   return out;
 }
 
+// 運動日曆熱圖：週為欄、星期為列，顏色深淺＝當天運動總分鐘；超過 53 週只畫最近 53 週
+function workoutHeat(cur, s, e) {
+  const from = Math.max(s, e - 7 * 53 + 1), startWk = from - S.weekday(from), cols = Math.floor((e - startWk) / 7) + 1;
+  const mins = new Map();
+  for (const w of cur) {
+    if (w.day >= from && w.day <= e) {
+      mins.set(w.day, (mins.get(w.day) ?? 0) + w.dur);
+    }
+  }
+  const max = Math.max(0, ...mins.values()) || 1, C = 14;
+  const svg = sv('svg', { viewBox: `0 0 ${cols * C} ${7 * C}`, class: 'fixed', role: 'img', 'aria-label': '每天運動時間的日曆熱圖' });
+  for (let d = from; d <= e; d++) {
+    const v = mins.get(d), lvl = v ? Math.min(4, Math.ceil((v / max) * 4)) : null;
+    const r = sv('rect', { class: lvl ? `hm${lvl}` : 'hme', x: Math.floor((d - startWk) / 7) * C, y: S.weekday(d) * C, width: C - 2, height: C - 2, rx: 3 });
+    r.append(sv('title', {}, `${wd(d)}：${v ? dur(v) : '沒有運動'}`));
+    svg.append(r);
+  }
+  return [h('p', { class: 'chart-title' }, `每天運動的日曆（每欄一週，由上到下週一至週日，顏色越深當天運動越久，最深約 ${dur(max)}${from > s ? '；只畫最近 53 週' : ''}）`),
+    tint(h('div', { class: 'chartbox' }, svg), 'var(--s3)')];
+}
+
+// 各週（月）心率區間占比：每列一條 100% 堆疊橫條，最近 12 列
+function zoneTrend(cur, s, e) {
+  const mx = maxHrInfo();
+  if (!mx) {
+    return [];
+  }
+  const g = e - s > 92 ? 'month' : 'week';
+  const rows = S.buckets(new Map(), s, e, g).slice(-12).flatMap((b) => {
+    const zones = Array(6).fill(0);
+    for (const w of cur) {
+      if (w.hr?.hist && w.day >= b.from && w.day <= b.to) {
+        S.hrZones(w.hr.hist, mx.v).forEach((x, i) => (zones[i] += x));
+      }
+    }
+    const total = zones.reduce((a, x) => a + x, 0);
+    return total ? [{ b, zones, total }] : [];
+  });
+  if (!rows.length) {
+    return [];
+  }
+  return [h('p', { class: 'chart-title' }, `${g === 'month' ? '每月' : '每週'}心率區間占比（有逐筆心率的運動，最近 ${rows.length} ${g === 'month' ? '個月' : '週'}）`),
+    h('div', { class: 'legend' }, [0, 1, 2, 3, 4, 5].map((i) => h('span', {}, h('i', { class: `zs z${i}` }), zoneName(i)))),
+    h('div', { class: 'diary', role: 'img', 'aria-label': '各時段心率區間占比' }, rows.map(({ b, zones, total }) =>
+      h('div', { class: 'drow' }, h('span', { class: 'dlab' }, g === 'month' ? `${+b.k.slice(5)}月` : md(b.from)),
+        h('div', { class: 'zbar' }, zones.map((sec, i) => {
+          const el = h('span', { class: `z${i}`, title: `${zoneName(i)}：${hrSec(sec)}（${nf(0).format((sec / total) * 100)}%）` });
+          el.style.setProperty('flex-grow', sec);
+          return el;
+        })),
+        h('span', { class: 'dval' }, hrSec(total))))),
+    h('p', { class: 'muted' }, mxNote(mx))];
+}
+
+// 運動節奏與走勢：有運動的天數與連續天數、每週（月）距離與熱量、各類配速走勢。只描述資料，隨類型篩選變動
+function workoutRhythm(cur, s, e) {
+  if (!cur.length) {
+    return null;
+  }
+  const gran = simpleGran(s, e), unit = gran === 'month' ? '每月' : gran === 'week' ? '每週' : '每天';
+  const r = S.workoutStreaks(cur.map((w) => w.day), s, e);
+  const sums = (f) => {
+    const m = new Map();
+    for (const w of cur) {
+      m.set(w.day, { v: (m.get(w.day)?.v ?? 0) + (f(w) ?? 0) });
+    }
+    return m;
+  };
+  const bars = (title, f, fmtV) => {
+    const m = sums(f);
+    return [...m.values()].some((x) => x.v > 0)
+      ? [h('p', { class: 'chart-title' }, title), barChart(S.buckets(m, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: fmtV(x.sum) })), title)]
+      : [];
+  };
+  const out = [
+    h('dl', { class: 'kv' },
+      h('dt', {}, '有運動的天數'), h('dd', {}, `${r.active}／${r.days} 天`),
+      h('dt', {}, '最長連續運動'), h('dd', {}, r.longestRun ? `${r.longestRun} 天（到 ${md(r.runEnd)}）` : '—'),
+      h('dt', {}, '最長連續沒運動'), h('dd', {}, `${r.longestGap} 天`)),
+    ...bars(`${unit}運動距離`, (w) => w.km, (v) => `${nf(1).format(v)} km`),
+    ...bars(`${unit}活動熱量`, (w) => w.kcal, (v) => `${nf(0).format(v)} kcal`),
+  ];
+  const cum = S.cumulativeKm(cur);
+  if (cum.length >= 2) {
+    out.push(h('p', { class: 'chart-title' }, `累計運動距離（期間內逐日累加，共 ${nf(1).format(cum[cum.length - 1].v)} km）`),
+      pointLine(cum, cum[0].d, cum[cum.length - 1].d, (v) => `${nf(1).format(v)} km`, '累計運動距離'));
+  }
+  out.push(...workoutHeat(cur, s, e), ...zoneTrend(cur, s, e));
+  for (const t of PACE_TYPES) {
+    const list = st.wType === 'all' || st.wType === t ? cur.filter((w) => w.type === t) : [];
+    const pts = S.weeklyPace(list), hr = S.weeklyHr(list);
+    if (pts.length >= 3) {
+      out.push(h('p', { class: 'chart-title' }, `${workoutName(t)}每週配速（每公里花的時間，數字越小越快；每點是一週）`),
+        pointLine(pts, pts[0].d, pts[pts.length - 1].d, (v) => `${S.paceStr(v)} /km`, `${workoutName(t)}每週配速`));
+    }
+    if (hr.length >= 3) {
+      out.push(h('p', { class: 'chart-title' }, `${workoutName(t)}每週平均心率（次／分；可和上方配速對照）`),
+        pointLine(hr, hr[0].d, hr[hr.length - 1].d, (v) => nf(0).format(v), `${workoutName(t)}每週平均心率`));
+    }
+  }
+  return h('section', { class: 'metric' }, h('h3', {}, '運動節奏與走勢'), h('p', { class: 'about' }, '依上方期間；專業模式的類型篩選也會套用。'), ...out);
+}
+
 function workoutsPanel() {
   const [s, e] = st.range, cr = cmpRange();
   const inRange = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b && (st.wType === 'all' || w.type === st.wType));
@@ -2023,6 +2126,7 @@ function workoutsPanel() {
         r.farthest ? at(`${nf(2).format(r.farthest.km)} km`, r.farthest.day) : '—',
         r.fastest ? at(`${S.paceStr(r.fastest.pace)} /km`, r.fastest.day) : '—',
       ]))) : null,
+    workoutRhythm(cur, s, e),
     h('section', { class: 'metric pro' },
       h('h3', {}, '運動'),
       h('div', { class: 'controls' }, h('label', {}, '類型 ', sel)),
@@ -2035,7 +2139,7 @@ function workoutsPanel() {
         table(['開始', '類型', '時間', '距離', '活動熱量', '平均心率', '最高心率', '平均配速', '來源'], [...cur].sort((x, y) => y.start - x.start).map((w) => [
           localTime(w.start, w.off), workoutName(w.type), dur(w.dur), w.km == null ? '—' : `${nf(2).format(w.km)} km`, w.kcal == null ? '—' : `${nf(0).format(w.kcal)} kcal`, w.hr?.avg == null ? '—' : nf(0).format(w.hr.avg), w.hr?.max == null ? '—' : String(w.hr.max), w.km > 0 && PACE_TYPES.includes(w.type) ? `${S.paceStr((w.dur * 60) / w.km)} /km` : '—', w.src,
         ])))),
-  ];
+  ].filter(Boolean);
 }
 
 // ---------- 所有指標與品質 ----------

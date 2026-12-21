@@ -360,3 +360,70 @@ export function paceWidth(hists) {
   return 120;
 }
 export const paceStr = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+
+// 運動日的規律：有運動的天數、最長連續運動天數（含結束日）、最長連續沒運動天數；days 為各次運動的整數日
+export function workoutStreaks(days, start, end) {
+  const set = new Set(days);
+  let active = 0, run = 0, longestRun = 0, runEnd = null, gap = 0, longestGap = 0;
+  for (let d = start; d <= end; d++) {
+    if (set.has(d)) {
+      active++;
+      run++;
+      gap = 0;
+      if (run > longestRun) {
+        longestRun = run;
+        runEnd = d;
+      }
+    } else {
+      run = 0;
+      gap++;
+      longestGap = Math.max(longestGap, gap);
+    }
+  }
+  return { active, days: end - start + 1, longestRun, runEnd, longestGap };
+}
+
+// 每週平均心率：各次平均心率依運動時間加權；沒有 hr.avg 的場次不計
+export function weeklyHr(list) {
+  const by = new Map();
+  for (const w of list) {
+    if (w.hr?.avg != null && w.dur > 0) {
+      const k = w.day - weekday(w.day);
+      const x = by.get(k) ?? { d: k, sum: 0, dur: 0, n: 0 };
+      x.sum += w.hr.avg * w.dur;
+      x.dur += w.dur;
+      x.n++;
+      by.set(k, x);
+    }
+  }
+  return [...by.values()].sort((a, b) => a.d - b.d).map((x) => ({ d: x.d, v: x.sum / x.dur, n: x.n }));
+}
+
+// 累計距離：依日期排序逐日累加（同一天合併成一點），沒有距離的場次不計
+export function cumulativeKm(list) {
+  const byDay = new Map();
+  for (const w of list) {
+    if (w.km > 0) {
+      byDay.set(w.day, (byDay.get(w.day) ?? 0) + w.km);
+    }
+  }
+  let t = 0;
+  return [...byDay.keys()].sort((a, b) => a - b).map((d) => ({ d, v: (t += byDay.get(d)) }));
+}
+
+// 每週配速（秒／km）：週內總秒數 ÷ 總公里；只計距離 ≥ minKm 且落在 2:30–30:00 分／km 的場次（與個人紀錄同範圍）
+export function weeklyPace(list, { minKm = 1 } = {}) {
+  const by = new Map();
+  for (const w of list) {
+    const pace = w.km >= minKm && w.dur > 0 ? (w.dur * 60) / w.km : null;
+    if (pace != null && pace >= 150 && pace <= 1800) {
+      const k = w.day - weekday(w.day);
+      const x = by.get(k) ?? { d: k, sec: 0, km: 0, n: 0 };
+      x.sec += w.dur * 60;
+      x.km += w.km;
+      x.n++;
+      by.set(k, x);
+    }
+  }
+  return [...by.values()].sort((a, b) => a.d - b.d).map((x) => ({ d: x.d, v: x.sec / x.km, n: x.n }));
+}

@@ -96,6 +96,12 @@ dialog { width: min(1100px, 96vw); max-height: 92vh; background: var(--page); co
 .legend i.st-core { background: var(--s1); } .legend i.st-deep { background: var(--s7); } .legend i.st-rem { background: var(--s5); }
 .legend i.st-unspec { background: var(--s3); } .legend i.st-awake { background: var(--s2); } .legend i.st-inBed { background: #9c9c9c; }
 .chartbox .hm0 { fill: color-mix(in srgb, var(--c, var(--s1)) 14%, var(--surface)); } .chartbox .hm1 { fill: color-mix(in srgb, var(--c, var(--s1)) 32%, var(--surface)); } .chartbox .hm2 { fill: color-mix(in srgb, var(--c, var(--s1)) 52%, var(--surface)); } .chartbox .hm3 { fill: color-mix(in srgb, var(--c, var(--s1)) 74%, var(--surface)); } .chartbox .hm4 { fill: color-mix(in srgb, var(--c, var(--s1)) 96%, var(--surface)); }
+.chartbox .hme { fill: var(--line); }
+.zbar { display: flex; height: 1rem; border-radius: 999px; overflow: hidden; background: var(--line); }
+.zbar span { min-width: 0; }
+.zbar .z0, .legend i.zs.z0 { background: var(--z0); } .zbar .z1, .legend i.zs.z1 { background: var(--z1); } .zbar .z2, .legend i.zs.z2 { background: var(--z2); }
+.zbar .z3, .legend i.zs.z3 { background: var(--z3); } .zbar .z4, .legend i.zs.z4 { background: var(--z4); } .zbar .z5, .legend i.zs.z5 { background: var(--z5); }
+.legend i.zs { width: 12px; height: 12px; border: 0; border-radius: 2px; }
 .chartbox .hmx { fill: url(#hatch); } .chartbox .hatch-line { stroke: var(--ink2); stroke-width: 1; }
 .chartbox .cell { cursor: pointer; stroke: var(--surface); stroke-width: 2; }
 .chartbox .cell:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -424,4 +424,28 @@ test('配速區間：只取窗內、同來源的距離紀錄，停頓略過，�
   assert.equal(paceWidth([[200, 1, 720, 1]]), 60); // 範圍很寬時加寬格子
   assert.equal(yoga.pace, null);
   assert.equal(none.pace, null);
+});
+
+test('運動規律與每週配速', () => {
+  // 第 1、2、3 天連續，第 7 天單獨；期間 1–10 天
+  const r = workoutStreaks([1, 2, 3, 3, 7], 1, 10);
+  assert.deepEqual(r, { active: 4, days: 10, longestRun: 3, runEnd: 3, longestGap: 3 });
+  assert.equal(workoutStreaks([], 1, 5).longestGap, 5);
+  const w = (day, dur, km) => ({ day, dur, km });
+  // 同一週兩次：總 50 分鐘 ÷ 10 公里 = 300 秒／km；不足 1 公里與異常慢的不計
+  const p = weeklyPace([w(100, 20, 4), w(101, 30, 6), w(102, 5, 0.5), w(103, 60, 1)]);
+  assert.equal(p.length, 1);
+  assert.equal(p[0].v, 300);
+  assert.equal(p[0].n, 2);
+});
+
+test('每週平均心率與累計距離', () => {
+  const w = (day, dur, avg, km) => ({ day, dur, km, hr: avg == null ? null : { avg } });
+  // 同週：20 分 × 150、30 分 × 130 → (3000 + 3900) ÷ 50 = 138；沒有心率的不計
+  const h = weeklyHr([w(100, 20, 150), w(101, 30, 130), w(102, 10, null)]);
+  assert.equal(h.length, 1);
+  assert.equal(h[0].v, 138);
+  assert.equal(h[0].n, 2);
+  // 同一天合併；無距離的不計；依日期排序
+  assert.deepEqual(cumulativeKm([w(5, 1, null, 3), w(2, 1, null, 4), w(5, 1, null, 2), w(3, 1, null, null)]), [{ d: 2, v: 4 }, { d: 5, v: 9 }]);
 });

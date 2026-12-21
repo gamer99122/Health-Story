@@ -273,6 +273,14 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .health-level-2 { background: color-mix(in srgb, var(--c, var(--s1)) 46%, var(--surface)); }
 .health-level-3 { background: color-mix(in srgb, var(--c, var(--s1)) 68%, var(--surface)); }
 .health-level-4 { background: color-mix(in srgb, var(--c, var(--s1)) 92%, var(--surface)); }
+.health-days.wk8 { grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(4.8em, auto); }
+.health-days .wk { align-self: center; padding-left: 6px; text-align: right; font-size: .78rem; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.health-month:has(.wk8) { max-width: 600px; }
+.health-days button { position: relative; }
+.health-days button.has-w::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
+.health-days button.streak::after { width: 60%; height: 3px; margin-left: -30%; border-radius: 2px; background: var(--g1); }
+.health-legend i.has-w { position: relative; } .health-legend i.has-w::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); }
+.health-legend i.streak::after { width: 70%; height: 3px; margin-left: -35%; border-radius: 2px; background: var(--g1); }
 .health-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0; }
 .health-legend i { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); }
 @media (max-width: 600px) {

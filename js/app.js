@@ -1213,7 +1213,9 @@ function dailySummary(day, metrics) {
         detail && value != null ? action('查看紀錄', () => openDay(detail, day), { 'aria-label': label + '，查看單日紀錄' }) : null);
     })),
     workouts.length ? h('ul', { class: 'facts', 'aria-label': '當日運動' },
-      workouts.map((w) => h('li', {}, workoutName(w.type) + ' ' + dur(w.dur)))) : null);
+      workouts.map((w) => h('li', {}, [localTime(w.start, w.off).slice(6, 11), workoutName(w.type), dur(w.dur),
+        w.km > 0 ? `${nf(2).format(w.km)} km` : null, w.kcal > 0 ? `${nf(0).format(w.kcal)} kcal` : null,
+        w.hr?.avg != null ? `平均心率 ${nf(0).format(w.hr.avg)}` : null].filter(Boolean).join('　')))) : null);
 }
 
 function explorePanel() {
@@ -1693,6 +1695,24 @@ function calendarPanel() {
   let metric = metrics.find((m) => m.key === Q + 'StepCount') ?? metrics[0];
   let [year, month] = S.dayStr(Math.max(data.first, Math.min(data.last, st.range[1]))).split('-').map(Number);
   let yearly = false, selected = null;
+  // 有運動的日子，以及連續 3 天以上有運動的日子（整段都標）
+  const wDays = new Set(data.workouts.map((w) => w.day)), streak = new Set();
+  for (let run = [], days = [...wDays].sort((a, b) => a - b), i = 0; i <= days.length; i++) {
+    if (run.length && days[i] !== run[run.length - 1] + 1) {
+      if (run.length >= 3) {
+        run.forEach((d) => streak.add(d));
+      }
+      run = [];
+    }
+    if (i < days.length) {
+      run.push(days[i]);
+    }
+  }
+  // 週／月彙總的口徑依指標種類：次數與累計型用合計，最大值用最高，睡眠與時刻用中位數，其餘用平均
+  const aggOf = (m) => (['sum', 'dur', 'event'].includes(m.kind) ? ['合計', (v) => v.reduce((a, x) => a + x, 0)]
+    : m.kind === 'max' ? ['最高', (v) => Math.max(...v)]
+      : ['sleep', 'clock'].includes(m.kind) ? ['中位數', S.median] : ['平均', (v) => v.reduce((a, x) => a + x, 0) / v.length]);
+  const summary = h('p', { class: 'about' });
   const metricSelect = h('select', { 'aria-label': '日曆指標', onchange: (e) => {
     metric = metrics.find((m) => m.key === e.target.value);
     tint(section, metric.color);
@@ -1721,6 +1741,41 @@ function calendarPanel() {
     const monthGrid = (number) => {
       const first = Math.floor(Date.UTC(year, number - 1, 1) / (S.D * 1000));
       const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+      const [aggName, agg] = aggOf(metric), lead = S.weekday(first);
+      const dayButton = (i) => {
+        const day = first + i, value = ser.get(day)?.v;
+        const label = fmtDayW(day) + '，' + trendValue(metric, value) + (wDays.has(day) ? (streak.has(day) ? '，連續運動' : '，有運動') : '');
+        return action(i + 1, (e) => {
+          selected = day;
+          grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+          e.currentTarget.setAttribute('aria-pressed', 'true');
+          detail.replaceChildren(dailySummary(day, [metric]));
+        }, { class: (value == null ? 'health-empty' : 'health-level-' + scale(value)) + (streak.has(day) ? ' has-w streak' : wDays.has(day) ? ' has-w' : ''),
+          title: label, 'aria-label': label, 'aria-pressed': String(selected === day) });
+      };
+      // 月檢視多一欄「每週」彙總（只算該週落在本月的日子）；年檢視格子太小，不加
+      const cells = [...'一二三四五六日'].map((d) => h('span', { 'aria-hidden': 'true' }, d));
+      if (!yearly) {
+        cells.push(h('span', { class: 'wk', 'aria-hidden': 'true' }, `週${aggName}`));
+      }
+      for (let r = 0; r * 7 < lead + days; r++) {
+        const vals = [];
+        for (let c = 0; c < 7; c++) {
+          const i = r * 7 + c - lead;
+          if (i >= 0 && i < days) {
+            cells.push(dayButton(i));
+            const v = ser.get(first + i)?.v;
+            if (v != null) {
+              vals.push(v);
+            }
+          } else {
+            cells.push(h('span'));
+          }
+        }
+        if (!yearly) {
+          cells.push(h('span', { class: 'wk' }, vals.length ? trendValue(metric, agg(vals)) : '—'));
+        }
+      }
       return h('section', { class: 'health-month', 'aria-label': number + ' 月' },
         yearly ? h('h4', {}, action(number + ' 月', () => {
           month = number;
@@ -1729,20 +1784,15 @@ function calendarPanel() {
           refresh();
           grid.querySelector('button')?.focus();
         })) : null,
-        h('div', { class: 'health-days' }, [...'一二三四五六日'].map((d) => h('span', { 'aria-hidden': 'true' }, d)),
-          Array.from({ length: S.weekday(first) }, () => h('span')),
-          Array.from({ length: days }, (_, i) => {
-            const day = first + i, value = ser.get(day)?.v;
-            const label = fmtDayW(day) + '，' + trendValue(metric, value);
-            return action(i + 1, (e) => {
-              selected = day;
-              grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
-              e.currentTarget.setAttribute('aria-pressed', 'true');
-              detail.replaceChildren(dailySummary(day, [metric]));
-            }, { class: value == null ? 'health-empty' : 'health-level-' + scale(value),
-              title: label, 'aria-label': label, 'aria-pressed': String(selected === day) });
-          })));
+        h('div', { class: yearly ? 'health-days' : 'health-days wk8' }, cells));
     };
+    // 月摘要：有紀錄天數、月彙總、最高的一天（時刻類不列最高）
+    const mFirst = Math.floor(Date.UTC(year, month - 1, 1) / (S.D * 1000)), mDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const mVals = Array.from({ length: mDays }, (_, i) => [mFirst + i, ser.get(mFirst + i)?.v]).filter(([, v]) => v != null);
+    const [mName, mAgg] = aggOf(metric), top = metric.kind === 'clock' ? null : mVals.reduce((a, p) => (!a || p[1] > a[1] ? p : a), null);
+    summary.textContent = yearly ? '' : mVals.length
+      ? `${month} 月：有紀錄 ${mVals.length}／${mDays} 天；月${mName} ${trendValue(metric, mAgg(mVals.map(([, v]) => v)))}${top ? `；最高 ${wd(top[0])} ${trendValue(metric, top[1])}` : ''}。`
+      : `${month} 月沒有${plainLabel(metric)}的紀錄。`;
     title.textContent = year + ' 年' + (yearly ? '' : ' ' + month + ' 月');
     previous.disabled = first <= data.first;
     next.disabled = last >= data.last;
@@ -1753,8 +1803,9 @@ function calendarPanel() {
   section.append(h('h3', {}, '健康日曆'),
     h('div', { class: 'trend-controls' }, metricSelect, range, previous, title, next),
     h('div', { class: 'health-legend' }, h('span', {}, '少'), [0, 1, 2, 3, 4].map((i) => h('i', { class: 'health-level-' + i })),
-      h('span', {}, '多'), h('i', { class: 'health-empty' }), h('span', {}, '無紀錄')),
-    grid, detail);
+      h('span', {}, '多'), h('i', { class: 'health-empty' }), h('span', {}, '無紀錄'),
+      ...(wDays.size ? [h('i', { class: 'health-empty has-w' }), h('span', {}, '有運動'), h('i', { class: 'health-empty has-w streak' }), h('span', {}, '連續 3 天以上有運動')] : [])),
+    grid, summary, detail);
   return [tint(section, metric.color)];
 }
 

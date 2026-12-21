@@ -2740,9 +2740,14 @@ loadLast().then((rec) => {
     forgetLast();
     return;
   }
-  data = rec.result;
-  st.tz = $('tz').value = rec.tz;
-  initReport();
-  show('report');
-  say('已載入上次的分析結果；按「清除」可刪除保存的資料');
+  try {
+    data = rec.result;
+    st.tz = $('tz').value = rec.tz;
+    initReport();
+    show('report');
+    say('已載入上次的分析結果；按「清除」可刪除保存的資料');
+  } catch {
+    // 保存的格式與目前程式不合（例如改了格式卻忘了加 SAVE_V）：刪掉壞的保存並告知，不然每次開網站都停在空白首頁
+    fail('保存的分析結果無法載入，已清除。');
+  }
 }).catch(() => {});

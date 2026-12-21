@@ -185,6 +185,10 @@ test('拒絕：非 ZIP、缺主檔、多主檔、路徑穿越、XML 中斷、非
   const z = buildZip([['a/export.xml', xmlDoc('')]]);
   z[z.indexOf(Buffer.from([0x50, 0x4b, 1, 2])) + 16] ^= 0xff; // 竄改中央目錄 CRC
   bad.push(new Blob([z]));
+  // 中央目錄的檔名長度超出目錄範圍：要回報壞檔（UserError），不能是 DataView 的 RangeError（會被誤報成記憶體不足）
+  const cut = buildZip([['a/export.xml', xmlDoc('')]]);
+  cut.writeUInt16LE(60000, cut.indexOf(Buffer.from([0x50, 0x4b, 1, 2])) + 28);
+  bad.push(new Blob([cut]));
   for (const b of bad) {
     await assert.rejects(analyze(b), UserError);
   }

@@ -200,6 +200,9 @@ export async function readZipDirectory(blob) {
       throw new UserError(CORRUPT);
     }
     const nl = cv.getUint16(o + 28, true), el = cv.getUint16(o + 30, true), cl = cv.getUint16(o + 32, true);
+    if (o + 46 + nl + el + cl > cd.length) {
+      throw new UserError(CORRUPT); // 長度超出目錄：不檢查的話 DataView 會丟 RangeError，被誤報成「記憶體不足」
+    }
     const ent = {
       name: dec.decode(cd.subarray(o + 46, o + 46 + nl)),
       flags: cv.getUint16(o + 8, true),
@@ -215,6 +218,9 @@ export async function readZipDirectory(blob) {
         let p = e + 4;
         for (const f of ['us', 'cs', 'lo']) {
           if (ent[f] === 0xffffffff) {
+            if (p + 8 > end) {
+              throw new UserError(CORRUPT);
+            }
             ent[f] = Number(cv.getBigUint64(p, true));
             p += 8;
           }

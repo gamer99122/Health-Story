@@ -13,23 +13,29 @@ Write-Host "Serving http://localhost:$Port/  (Ctrl+C to stop)"
 try {
     while ($listener.IsListening) {
         $ctx = $listener.GetContext()
-        $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
-        if ($rel -eq '') { $rel = 'index.html' }
-        $path = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $rel))
-        $ext = [IO.Path]::GetExtension($path).ToLower()
         $res = $ctx.Response
-        # Only files of known web types inside the site folder (no zip, no parent paths).
-        if ($path.StartsWith($root) -and $types.ContainsKey($ext) -and (Test-Path -LiteralPath $path -PathType Leaf)) {
-            $bytes = [IO.File]::ReadAllBytes($path)
-            $res.ContentType = $types[$ext]
-            $res.Headers.Add('X-Content-Type-Options', 'nosniff')
-            $res.Headers.Add('Content-Security-Policy', $csp)
-            $res.Headers.Add('Cache-Control', 'no-cache')
-            $res.OutputStream.Write($bytes, 0, $bytes.Length)
-        } else {
-            $res.StatusCode = 404
+        # A browser that cancels mid-response must not stop the server: handle each request on its own.
+        try {
+            $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
+            if ($rel -eq '') { $rel = 'index.html' }
+            $path = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $rel))
+            $ext = [IO.Path]::GetExtension($path).ToLower()
+            # Only files of known web types inside the site folder (no zip, no parent paths).
+            if ($path.StartsWith($root) -and $types.ContainsKey($ext) -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+                $bytes = [IO.File]::ReadAllBytes($path)
+                $res.ContentType = $types[$ext]
+                $res.Headers.Add('X-Content-Type-Options', 'nosniff')
+                $res.Headers.Add('Content-Security-Policy', $csp)
+                $res.Headers.Add('Cache-Control', 'no-cache')
+                $res.OutputStream.Write($bytes, 0, $bytes.Length)
+            } else {
+                $res.StatusCode = 404
+            }
+        } catch {
+            Write-Host "Request failed: $($_.Exception.Message)"
+        } finally {
+            try { $res.Close() } catch { }
         }
-        $res.Close()
     }
 } finally {
     $listener.Stop()

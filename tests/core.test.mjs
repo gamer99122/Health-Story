@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, extremeDays } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -494,6 +494,17 @@ test('三圈達標習慣與自訂目標天數', () => {
   // 自訂目標：第 3 天沒紀錄會中斷連續
   const ser = new Map([[1, { v: 10 }], [2, { v: 12 }], [4, { v: 20 }], [5, { v: 9 }]]);
   assert.deepEqual(goalDays(ser, 1, 5, 10), { met: 3, valid: 4, longest: 2 });
+});
+
+test('期間內有紀錄的日子與平日週末睡眠分組', () => {
+  assert.deepEqual(daysIn(new Map([[5, 'b'], [3, 'a'], [9, 'z']]), 3, 6), [[3, 'a'], [5, 'b']]); // 範圍外不取，依日期排序
+  // 第 4 天是星期一；第 4～17 天裡，週六日（醒來日）是 9、10、16、17 共 4 晚，其餘 10 晚為平日
+  const ser = new Map(Array.from({ length: 14 }, (_, i) => [4 + i, { start: 0, end: 3600, off: 0, asleep: 400 }]));
+  const sp = sleepWeekSplit(ser, 4, 17);
+  assert.equal(sp.weekday.n, 10);
+  assert.equal(sp.weekend.n, 4);
+  // 只取第 4～10 天：週末只有 2 晚，兩邊都要至少 3 晚才給，所以回傳 null
+  assert.equal(sleepWeekSplit(ser, 4, 10), null);
 });
 
 test('每月日值中位數', () => {

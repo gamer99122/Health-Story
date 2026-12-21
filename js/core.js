@@ -101,8 +101,7 @@ export function convert(def, unit, raw) {
   return v * f;
 }
 
-const PACE_TYPES = new Set(['Running', 'Walking', 'Hiking']);
-export const hasPace = (t) => PACE_TYPES.has(t);
+export const PACE_TYPES = ['Running', 'Walking', 'Hiking']; // 有配速區間的運動類型，app.js 共用同一份
 const WORKOUT_ZH = {
   Running: '跑步', Walking: '步行', Cycling: '騎車', Swimming: '游泳', Hiking: '健行', Yoga: '瑜伽',
   TraditionalStrengthTraining: '傳統肌力訓練', FunctionalStrengthTraining: '功能性肌力訓練', HighIntensityIntervalTraining: '高強度間歇訓練',
@@ -818,7 +817,7 @@ export function createAggregator(tz = 'record') {
   function attachPace() {
     for (const w of workouts) {
       w.pace = null;
-      if (!PACE_TYPES.has(w.type)) {
+      if (!PACE_TYPES.includes(w.type)) {
         continue;
       }
       const src = w.src || '（未標示來源）', rows = [];

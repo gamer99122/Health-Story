@@ -1,5 +1,5 @@
 // 主執行緒：畫面、期間比較、圖表。所有資料以 textContent 呈現，不使用 innerHTML。
-import { CATALOG, workoutName } from './core.js';
+import { CATALOG, PACE_TYPES, workoutName } from './core.js';
 import * as S from './stats.js';
 import { buildStories, versus, PLAIN, baselineSentence } from './story.js';
 import { fitWindow, trendBuckets } from './trend.js';
@@ -518,12 +518,7 @@ function sleepSimple(ser, s, e) {
   out.push(h('p', { class: 'lead' }, `一半的夜晚，你在 ${span(b0, b1)}睡著、${span(w0, w1)}醒來。`));
 
   // 最近 14 晚的睡眠時段（18:00 到隔天 12:00）
-  const nights = [];
-  for (let d = e; d >= s && nights.length < 14; d--) {
-    if (ser.get(d)?.start != null) {
-      nights.unshift([d, ser.get(d)]);
-    }
-  }
+  const nights = S.daysIn(ser, s, e).filter(([, x]) => x.start != null).slice(-14);
   // 用 HTML 排版而非 SVG：手機上字不會跟著縮小
   const pct = (v) => ((Math.min(Math.max(v, 480), 1320) - 480) / 840) * 100; // 20:00～隔天 10:00，超出的貼邊
   const ticks = h('div', { class: 'drow' }, h('span'), h('div', { class: 'dtick' }, [[720, '00:00'], [1080, '06:00']].map(([v, t]) => {
@@ -542,12 +537,7 @@ function sleepSimple(ser, s, e) {
     h('div', { class: 'diary story-chart', role: 'list' }, rows, ticks));
 
   // 一晚的組成（各階段取中位數）
-  const list = [];
-  for (let d = s; d <= e; d++) {
-    if (ser.get(d)) {
-      list.push(ser.get(d));
-    }
-  }
+  const list = S.daysIn(ser, s, e).map(([, x]) => x);
   const stageColor = { deep: 'var(--s7)', core: 'var(--s1)', rem: 'var(--s5)', awake: 'var(--s2)' }; // 與堆疊圖相同
   const stages = [['deep', '深睡'], ['core', '核心'], ['rem', 'REM'], ['awake', '夜裡醒來']].map(([k, n]) => ({ label: n, v: S.median(list.map((x) => x[k])), color: stageColor[k] }));
   if (stages.some((x) => x.v > 0)) {
@@ -562,10 +552,9 @@ function sleepSimple(ser, s, e) {
 // 睡眠頁（簡單、專業模式都顯示）：平日與週末、每晚入睡與醒來時刻、睡眠時數分布、每週深睡與 REM 占比
 function sleepRhythm(ser, s, e) {
   const out = [];
-  // 平日與週末（以結束日判斷：週六、週日早上醒來的那晚算週末）
-  const wkEnd = (d) => S.weekday(d) >= 5;
-  const a = S.sleepClock(ser, s, e, (d) => !wkEnd(d)), b = S.sleepClock(ser, s, e, wkEnd);
-  if (a.n >= 3 && b.n >= 3) {
+  const wk = S.sleepWeekSplit(ser, s, e);
+  if (wk) {
+    const { weekday: a, weekend: b } = wk;
     out.push(h('p', { class: 'chart-title' }, '平日和週末（週末＝週五、週六晚上）'),
       table(['', '平日', '週末'], [
         ['通常幾點睡', clock(a.bed), clock(b.bed)],
@@ -574,12 +563,7 @@ function sleepRhythm(ser, s, e) {
         ['紀錄晚數', `${a.n} 晚`, `${b.n} 晚`],
       ]));
   }
-  const nights = [];
-  for (let d = s; d <= e; d++) {
-    if (ser.get(d)?.start != null) {
-      nights.push([d, ser.get(d)]);
-    }
-  }
+  const nights = S.daysIn(ser, s, e).filter(([, x]) => x.start != null);
   if (nights.length < 14) {
     return out;
   }
@@ -645,12 +629,7 @@ function bodyExtras(m, ser, s, e) {
 // 活動、心臟頁簡單模式的細節：一般範圍、最近 14 天、星期幾、最多的幾天；
 // 「一般」一律取中位數／中間一半，少數只戴半天或異常的日子不會把數字拉走
 function metricDetails(m, ser, s, e) {
-  const days = [];
-  for (let d = s; d <= e; d++) {
-    if (ser.get(d)) {
-      days.push([d, ser.get(d)]);
-    }
-  }
+  const days = S.daysIn(ser, s, e);
   if (!days.length) {
     return [];
   }
@@ -731,13 +710,7 @@ function dashTiles(s, e, cr) {
       go('workouts', '看運動 →')));
   }
   const sm = METRICS.get('sleep');
-  const nights = [];
-  for (let d = s; d <= e; d++) {
-    const x = series(sm).get(d);
-    if (x) {
-      nights.push(x);
-    }
-  }
+  const nights = S.daysIn(series(sm), s, e).map(([, x]) => x);
   if (nights.length) {
     const avg = (f) => nights.reduce((t, x) => t + f(x), 0) / nights.length;
     const asleep = avg((x) => x.asleep); // 分期占比用平均（專業模式）
@@ -917,11 +890,8 @@ function storyPanel() {
   const slp = stat('sleep');
   if (slp) {
     const sc = S.sleepClock(slp.ser, s, e);
-    // 週末＝週五、週六晚上（以醒來那天判斷，同睡眠頁）；兩邊都至少 3 晚才比較
-    const wkEnd = (d) => S.weekday(d) >= 5;
-    const sa = S.sleepClock(slp.ser, s, e, (d) => !wkEnd(d)), sb = S.sleepClock(slp.ser, s, e, wkEnd);
-    const wk = sa.n >= 3 && sb.n >= 3;
-    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk ? sa.asleep : null, weekend: wk ? sb.asleep : null };
+    const wk = S.sleepWeekSplit(slp.ser, s, e); // 與睡眠頁同一規則：兩邊都至少 3 晚才比較
+    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk?.weekday.asleep ?? null, weekend: wk?.weekend.asleep ?? null };
     charts.sleep = tint(barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
     links.sleep = 'sleep';
   }
@@ -1179,12 +1149,7 @@ function niceMax(v) {
   return [1, 2, 2.5, 5, 10].find((k) => k * p >= v) * p;
 }
 function sleepExtras(ser, s, e) {
-  const nights = [];
-  for (let d = s; d <= e; d++) {
-    if (ser.get(d)) {
-      nights.push(ser.get(d));
-    }
-  }
+  const nights = S.daysIn(ser, s, e).map(([, x]) => x);
   if (!nights.length) {
     return [];
   }
@@ -2075,7 +2040,6 @@ const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: z
 
 // ---------- 配速區間 ----------
 // 絕對分段（每 30 秒／1 分／2 分一格，依範圍自動選），不需要使用者設定；只處理跑步、步行、健行
-const PACE_TYPES = ['Running', 'Walking', 'Hiking'];
 function paceBars(list, aria) {
   const hists = list.map((w) => w.pace.hist), width = S.paceWidth(hists);
   const bands = S.paceBands(hists, width);

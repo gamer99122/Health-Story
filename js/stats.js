@@ -265,6 +265,25 @@ export function sleepClock(series, start, end, keep = () => true) {
 }
 export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
 
+// 期間內有紀錄的日子，由早到晚的 [日, 資料] 配對
+export function daysIn(series, start, end) {
+  const out = [];
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      out.push([d, x]);
+    }
+  }
+  return out;
+}
+
+// 平日與週末的睡眠作息；週末＝醒來日是週六、週日（即週五、週六晚上）。兩邊都至少 minN 晚才給，否則回傳 null
+export function sleepWeekSplit(series, start, end, minN = 3) {
+  const isWeekend = (d) => weekday(d) >= 5;
+  const a = sleepClock(series, start, end, (d) => !isWeekend(d)), b = sleepClock(series, start, end, isWeekend);
+  return a.n >= minN && b.n >= minN ? { weekday: a, weekend: b } : null;
+}
+
 // 直方圖：edges 由小到大；回傳 edges.length + 1 格個數，第 i 格為 [edges[i-1], edges[i])，最後一格為 ≥ 最後邊界
 export function histCounts(vals, edges) {
   const c = Array(edges.length + 1).fill(0);

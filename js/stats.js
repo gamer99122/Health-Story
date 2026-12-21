@@ -222,6 +222,39 @@ export function weekdayStats(series, start, end) {
   return { days: w.map(mean), meds: w.map(median), counts: w.map((x) => x.length), weekday: mean(w.slice(0, 5).flat()), weekend: mean(w.slice(5).flat()) };
 }
 
+// 星期一至日的中位數與有效日數；某個星期幾的有效日少於 minN 就給 null，避免用幾個點畫出看似可靠的差異
+export function weekdayMedians(series, start, end, minN = 3) {
+  const w = weekdayStats(series, start, end);
+  return { meds: w.meds.map((v, i) => (w.counts[i] >= minN ? v : null)), counts: w.counts };
+}
+
+// 星期一至日的運動：期間內出現幾次該星期幾（counts）、運動次數與分鐘合計，以及「平均每天」（沒運動的日子算 0，
+// 所以不用中位數，否則幾乎全是 0）。該星期幾出現少於 minN 次就給 null
+export function weekdayWorkouts(workouts, start, end, minN = 3) {
+  const days = Array(7).fill(0), n = Array(7).fill(0), min = Array(7).fill(0);
+  for (let d = start; d <= end; d++) {
+    days[weekday(d)]++;
+  }
+  for (const w of workouts) {
+    if (w.day >= start && w.day <= end) {
+      n[weekday(w.day)]++;
+      min[weekday(w.day)] += w.dur;
+    }
+  }
+  const per = (a) => a.map((v, i) => (days[i] >= minN ? v / days[i] : null));
+  return { days, count: n, minutes: min, perDayCount: per(n), perDayMin: per(min) };
+}
+
+// 要標示的星期幾索引（dir 為 'max' 或 'min'）；有值的星期幾少於 2 個、或極值並列時回傳 -1（沒有「最高」可言）
+export function pickWeekday(vals, dir = 'max') {
+  const ok = vals.flatMap((v, i) => (v == null ? [] : [[v, i]]));
+  if (ok.length < 2) {
+    return -1;
+  }
+  const best = ok.reduce((a, b) => ((dir === 'max' ? b[0] > a[0] : b[0] < a[0]) ? b : a));
+  return ok.filter(([v]) => v === best[0]).length > 1 ? -1 : best[1];
+}
+
 export function sources(obj) {
   const s = new Set();
   for (const srcs of Object.values(obj ?? {})) {

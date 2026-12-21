@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -505,6 +505,32 @@ test('期間內有紀錄的日子與平日週末睡眠分組', () => {
   assert.equal(sp.weekend.n, 4);
   // 只取第 4～10 天：週末只有 2 晚，兩邊都要至少 3 晚才給，所以回傳 null
   assert.equal(sleepWeekSplit(ser, 4, 10), null);
+});
+
+test('星期幾總覽：中位數、運動平均與標示的星期幾', () => {
+  const d0 = parseDay('2026-01-05'); // 星期一
+  // 第 1～14 天：每個星期幾各 2 天；再加第 15～16 天（週一、週二）讓這兩天各有 3 天
+  const ser = new Map(Array.from({ length: 16 }, (_, i) => [d0 + i, { v: i % 7 === 0 ? 100 : 10 }]));
+  const m = weekdayMedians(ser, d0, d0 + 15);
+  assert.deepEqual(m.counts, [3, 3, 2, 2, 2, 2, 2]);
+  assert.equal(m.meds[0], 100); // 週一有 3 天
+  assert.equal(m.meds[2], null); // 週三只有 2 天，少於 3 天不給
+  // 運動：期間 4 週（28 天），每個星期幾各 4 天；週六 3 次共 150 分，週日 1 次 30 分
+  const ws = [{ day: d0 + 5, dur: 60 }, { day: d0 + 12, dur: 60 }, { day: d0 + 19, dur: 30 }, { day: d0 + 6, dur: 30 }, { day: d0 - 3, dur: 999 }];
+  const w = weekdayWorkouts(ws, d0, d0 + 27);
+  assert.deepEqual(w.days, [4, 4, 4, 4, 4, 4, 4]);
+  assert.equal(w.count[5], 3);
+  assert.equal(w.perDayCount[5], 0.75); // 3 次 ÷ 4 個週六
+  assert.equal(w.perDayMin[5], 37.5); // 150 分 ÷ 4
+  assert.equal(w.perDayCount[0], 0); // 沒運動的星期幾算 0，不是 null；範圍外的紀錄不算
+  assert.equal(weekdayWorkouts(ws, d0, d0 + 13).perDayCount[0], null); // 14 天：每個星期幾只出現 2 次，少於 3 不給值
+  assert.equal(weekdayWorkouts(ws, d0, d0 + 13).perDayMin[5], null);
+  // 標示：取最大／最小；少於 2 個有值或並列都不標
+  assert.equal(pickWeekday([3, 9, null, 5, 1, 2, 4], 'max'), 1);
+  assert.equal(pickWeekday([3, 9, null, 5, 1, 2, 4], 'min'), 4);
+  assert.equal(pickWeekday([5, 5, 1], 'max'), -1);
+  assert.equal(pickWeekday([null, 7, null], 'max'), -1);
+  assert.equal(pickWeekday([5, 5, 1], 'min'), 2); // 並列的是最大值，最小值只有一個
 });
 
 test('每月日值中位數', () => {

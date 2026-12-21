@@ -49,6 +49,9 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 .scroll table.data th:first-child, .scroll table.data td:first-child { position: sticky; left: 0; background: var(--surface); }
 table.data tbody tr:hover td { background: var(--page); }
 table.data td.text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 8em; }
+/* 星期幾總覽：格子下方小字是資料天數；標示格用粗體與淡底色（不靠顏色單獨傳達，粗體也看得出） */
+table.wk td small { display: block; font-size: .75rem; font-weight: 400; }
+table.wk td.pick { font-weight: 700; background: color-mix(in srgb, var(--s1) 16%, var(--surface)); }
 .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }

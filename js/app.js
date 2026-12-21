@@ -645,6 +645,49 @@ function ringsSimple(s, e) {
   };
 }
 
+// 星期一至日並排：睡眠、運動、步數、靜止心率、HRV。每列標出一個星期幾（只描述數字大小，不判斷好壞）；
+// 某個星期幾資料少於 3 天就不給值。睡眠算在醒來那天；運動是平均每天（沒運動的日子算 0）
+function weekdayOverview(s, e) {
+  const rows = [];
+  const metricRow = (key, label, dir, word) => {
+    const m = METRICS.get(key);
+    if (m && hasData(m)) {
+      const { meds, counts } = S.weekdayMedians(series(m), s, e);
+      rows.push({ label, vals: meds, counts, dir, word, text: (v) => fmt(m, v) });
+    }
+  };
+  metricRow('sleep', '睡眠（一般一晚）', 'max', '睡最久');
+  if (data.workouts.some((w) => w.day >= s && w.day <= e)) {
+    const w = S.weekdayWorkouts(data.workouts, s, e);
+    rows.push({ label: '運動次數（平均每天）', vals: w.perDayCount, counts: w.days, dir: 'max', word: '運動次數最多', text: (v) => `${nf(2).format(v)} 次` },
+      { label: '運動時間（平均每天）', vals: w.perDayMin, counts: w.days, dir: 'max', word: '運動時間最長', text: dur });
+  }
+  metricRow(Q + 'StepCount', '步數（一般每天）', 'max', '步數最多');
+  metricRow(Q + 'RestingHeartRate', '靜止心率（一般）', 'min', '靜止心率最低');
+  metricRow(Q + 'HeartRateVariabilitySDNN', 'HRV（一般）', 'max', 'HRV 最高');
+  const shown = rows.filter((r) => r.vals.some((v) => v != null));
+  if (!shown.length) {
+    return null;
+  }
+  const names = [...'一二三四五六日'];
+  const picks = shown.map((r) => S.pickWeekday(r.vals, r.dir));
+  const box = table(['', ...names.map((c) => `週${c}`)], shown.map((r) => [r.label, ...r.vals.map((v, i) => [v == null ? '—' : r.text(v), h('small', { class: 'muted' }, `${r.counts[i]} 天`)])]));
+  box.querySelector('table').classList.add('wk');
+  const trs = box.querySelectorAll('tbody tr');
+  picks.forEach((p, r) => {
+    if (p >= 0) {
+      trs[r].children[p + 1].classList.add('pick');
+    }
+  });
+  const facts = shown.flatMap((r, i) => (picks[i] < 0 ? [] : [h('li', {}, `${r.word}：週${names[picks[i]]}（${r.text(r.vals[picks[i]])}）`)]));
+  return h('section', { class: 'metric' },
+    h('h3', {}, '一週七天'),
+    h('p', { class: 'about' }, '依上方期間。步數、靜止心率、HRV 與睡眠取各星期幾的中位數；睡眠算在醒來那天；運動是平均每天（沒運動的日子算 0），含所有運動類型。某個星期幾資料少於 3 天就不給值。'),
+    box,
+    facts.length ? h('ul', { class: 'facts' }, facts) : h('p', { class: 'muted' }, '資料還不夠，看不出哪一天特別突出（或數字並列）。'),
+    h('p', { class: 'muted' }, '表中粗體標的是該列數字最大（靜止心率為最小）的那天，格子下方是該星期幾的資料天數。星期幾之間的差異不一定代表固定規律，天數越少越不可靠。'));
+}
+
 function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
@@ -745,7 +788,8 @@ function storyPanel() {
         charts[x.key],
         links[x.key] ? h('button', { type: 'button', class: 'link', onclick: () => openTab(links[x.key]) }, '看更多 →') : null)))
       : h('p', {}, '這段期間沒有可整理的紀錄，可以換個期間看看。'),
-  ];
+    weekdayOverview(s, e),
+  ].filter(Boolean);
 }
 
 // ---------- 白話名稱、比較措辭與簡單圖（簡單模式用） ----------

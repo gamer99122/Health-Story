@@ -556,6 +556,12 @@ function sleepSimple(ser, s, e) {
       hbars(stages.map((x) => ({ ...x, text: dur(x.v) })), '一般一晚各睡眠階段的時數'));
   }
 
+  return out;
+}
+
+// 睡眠頁（簡單、專業模式都顯示）：平日與週末、每晚入睡與醒來時刻、睡眠時數分布、每週深睡與 REM 占比
+function sleepRhythm(ser, s, e) {
+  const out = [];
   // 平日與週末（以結束日判斷：週六、週日早上醒來的那晚算週末）
   const wkEnd = (d) => S.weekday(d) >= 5;
   const a = S.sleepClock(ser, s, e, (d) => !wkEnd(d)), b = S.sleepClock(ser, s, e, wkEnd);
@@ -567,6 +573,60 @@ function sleepSimple(ser, s, e) {
         ['一般睡多久', dur(a.asleep), dur(b.asleep)],
         ['紀錄晚數', `${a.n} 晚`, `${b.n} 晚`],
       ]));
+  }
+  const nights = [];
+  for (let d = s; d <= e; d++) {
+    if (ser.get(d)?.start != null) {
+      nights.push([d, ser.get(d)]);
+    }
+  }
+  if (nights.length < 14) {
+    return out;
+  }
+  // 每週的入睡與醒來時刻（該週各晚的中位數，單一異常夜不會拉出尖峰）；兩張圖各自縮放，看起伏而不是比高低
+  for (const [field, name] of [['start', '入睡'], ['end', '醒來']]) {
+    const w = S.weeklyMedian(ser, s, e, (x) => (x.start == null ? null : fromNoon(x[field], x.off)));
+    if (w.length >= 3) {
+      out.push(h('p', { class: 'chart-title' }, `每週${name}時刻（該週各晚的中位數）`),
+        pointLine(w.map((x) => ({ d: x.d, v: x.v, tip: `${md(x.d)} 起的一週` })), w[0].d, w[w.length - 1].d, clock, `每週${name}時刻`, '最晚'));
+    }
+  }
+  // 一晚睡多久的分布：每個區段有幾晚
+  const edges = [300, 360, 420, 480, 540];
+  const counts = S.histCounts(nights.map(([, x]) => x.asleep), edges);
+  const names = ['少於 5 小時', '5～6 小時', '6～7 小時', '7～8 小時', '8～9 小時', '9 小時以上'];
+  out.push(h('p', { class: 'chart-title' }, '一晚睡多久的分布（各區間的晚數）'),
+    hbars(counts.map((n, i) => ({ label: names[i], v: n, text: `${n} 晚（${Math.round((n / nights.length) * 100)}%）` })), '一晚實睡時數的分布'));
+  // 每週深睡與 REM 占實睡的比例（該週至少 3 晚才列）
+  for (const [field, name] of [['deep', '深睡'], ['rem', 'REM']]) {
+    const w = S.weeklyShare(ser, s, e, field);
+    if (w.length >= 3) {
+      out.push(h('p', { class: 'chart-title' }, `每週${name}占實睡的比例`),
+        pointLine(w.map((x) => ({ d: x.d, v: x.v, tip: `${md(x.d)} 起的一週` })), w[0].d, w[w.length - 1].d, (v) => `${v.toFixed(1)}%`, `每週${name}占實睡的比例`));
+    }
+  }
+  return out;
+}
+
+// 身體組成：低頻量測的期間最低最高、每週平均變化與每月首末（身高不列）
+function bodyExtras(m, ser, s, e) {
+  const fl = S.firstLast(ser, s, e), { min, max } = S.extremeDays(ser, s, e);
+  const months = S.monthlyFirstLast(ser, s, e).filter((r) => r.days >= 2);
+  if (!min || fl.n < 2) {
+    return [];
+  }
+  const span = fl.last.d - fl.first.d;
+  const rate = span >= 14 ? ((fl.last.v - fl.first.v) / span) * 7 : null;
+  const sign = (v) => (Number(v.toFixed(m.digits)) === 0 ? '持平' : `${v > 0 ? '+' : '−'}${fmt(m, Math.abs(v))}`);
+  const stat = (k, v) => h('div', {}, h('span', {}, k), v);
+  const out = [h('div', { class: 'stats' }, [
+    stat('期間最低', `${fmtDay(min.d)} ${fmt(m, min.v)}`),
+    stat('期間最高', `${fmtDay(max.d)} ${fmt(m, max.v)}`),
+    rate == null ? null : stat('首末平均每週', sign(rate)),
+  ].filter(Boolean))];
+  if (months.length) {
+    out.push(h('p', { class: 'chart-title' }, '每月首末（該月至少 2 個量測日）'),
+      table(['月份', '月初量測', '月底量測', '變化', '量測日數'], months.map((r) => [r.ym.replace('-', '/'), fmt(m, r.first), fmt(m, r.last), fmtDiff(m, S.compare(r.last, r.first, m.percent)), String(r.days)])));
   }
   return out;
 }
@@ -736,7 +796,7 @@ function barChart(items, aria) {
 
 // 依日期位置連接各點，不因中間沒資料而斷線；上下留白避免放大小變化；標出第一點與最後一點
 // pts：[{ d, v, tip? }]，tip 為滑鼠提示文字（預設為日期）
-function pointLine(pts, s, e, txt, aria) {
+function pointLine(pts, s, e, txt, aria, hiName = '最高') {
   const W = 600, H = 150, L = 16, R = 16, T = 26, B = 34;
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
   const pad = padOf(lo, hi);
@@ -764,7 +824,7 @@ function pointLine(pts, s, e, txt, aria) {
   const top = pts.reduce((a, p) => (p.v > a.v ? p : a), pts[0]);
   if (pts.length > 2 && top !== pts[0] && top !== pts[pts.length - 1] && top.v > Math.max(pts[0].v, pts[pts.length - 1].v)) {
     svg.append(sv('circle', { class: 'dot', cx: x(top.d), cy: y(top.v), r: 5 }));
-    svg.append(sv('text', { class: 'axis val', y: y(top.v) - 10, ...edgeAnchor(x(top.d), W, x(top.d) - 6, x(top.d) + 6) }, `最高 ${txt(top.v)}`));
+    svg.append(sv('text', { class: 'axis val', y: y(top.v) - 10, ...edgeAnchor(x(top.d), W, x(top.d) - 6, x(top.d) + 6) }, `${hiName} ${txt(top.v)}`));
   }
   return h('div', { class: 'chartbox story-chart' }, svg);
 }
@@ -1033,7 +1093,10 @@ function metricBody(m) {
   out.push(h('div', { class: 'simple-only' },
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : m.tab === 'activity' || m.tab === 'heart' ? metricDetails(m, ser, s, e) : [])));
   if (m.kind === 'sleep') {
-    out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)));
+    out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)), ...sleepRhythm(ser, s, e));
+  }
+  if (m.tab === 'body' && m.lowFreq && !/Height$/.test(m.type ?? '')) {
+    out.push(h('div', { class: 'pro' }, ...bodyExtras(m, ser, s, e)));
   }
   if (m.kind === 'sum' || m.kind === 'dur') {
     const w = S.weekdayStats(ser, s, e);

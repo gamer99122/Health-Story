@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, monthlyFirstLast, extremeDays } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -451,6 +451,26 @@ test('相關係數、分組中位數與名次', () => {
   assert.deepEqual(g, { a: { n: 2, med: 35 }, b: { n: 1, med: 30 } });
   assert.equal(rankHigh([5, 9, 9, 1], 9), 1);
   assert.equal(rankHigh([5, 9, 9, 1], 5), 3);
+});
+
+test('睡眠直方圖、每週階段占比與低頻量測月變化', () => {
+  assert.deepEqual(histCounts([1, 5, 5, 9, 12], [5, 10]), [1, 3, 1]); // <5、5–10、≥10；邊界值歸右格
+  // 第 4 天是星期一：第 4–6 夜同一週 3 晚；第 11、12 夜只有 2 晚，不列
+  const n = (asleep, deep) => ({ asleep, deep });
+  const ser = new Map([[4, n(100, 20)], [5, n(100, 10)], [6, n(200, 60)], [11, n(100, 50)], [12, n(100, 50)]]);
+  const w = weeklyShare(ser, 4, 12, 'deep');
+  assert.equal(w.length, 1);
+  assert.equal(w[0].d, 4);
+  assert.equal(w[0].v, 22.5); // (20 + 10 + 60) ÷ 400
+  // 每週中位數：同一週 3 晚取中間值（單一異常夜不影響），2 晚的週不列
+  const t = new Map([[4, { x: 10 }], [5, { x: 12 }], [6, { x: 900 }], [11, { x: 1 }], [12, { x: 2 }]]);
+  assert.deepEqual(weeklyMedian(t, 4, 12, (o) => o.x), [{ d: 4, v: 12, n: 3 }]);
+  // 低頻量測：同月取第一個量測日的第一筆與最後量測日的最後一筆
+  const d1 = parseDay('2026-01-05'), d2 = parseDay('2026-01-20'), d3 = parseDay('2026-02-03');
+  const body = new Map([[d1, { v: 70.5, first: { v: 71 }, last: { v: 70 } }], [d2, { v: 69, first: { v: 69 }, last: { v: 69 } }], [d3, { v: 68, n: 1 }]]);
+  assert.deepEqual(monthlyFirstLast(body, d1, d3), [{ ym: '2026-01', first: 71, last: 69, days: 2 }, { ym: '2026-02', first: 68, last: 68, days: 1 }]);
+  assert.deepEqual(extremeDays(body, d1, d3), { min: { d: d3, v: 68 }, max: { d: d1, v: 70.5 } });
+  assert.deepEqual(extremeDays(new Map(), 0, 5), { min: null, max: null });
 });
 
 test('每週平均心率與累計距離', () => {

@@ -203,6 +203,83 @@ export function sleepClock(series, start, end, keep = () => true) {
 }
 export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
 
+// 直方圖：edges 由小到大；回傳 edges.length + 1 格個數，第 i 格為 [edges[i-1], edges[i])，最後一格為 ≥ 最後邊界
+export function histCounts(vals, edges) {
+  const c = Array(edges.length + 1).fill(0);
+  for (const v of vals) {
+    let i = 0;
+    while (i < edges.length && v >= edges[i]) {
+      i++;
+    }
+    c[i]++;
+  }
+  return c;
+}
+
+// 每週某睡眠階段占實睡的比例（%）：同週有紀錄夜晚的合計相除；夜晚少於 minN 的週不列。d 為該週星期一
+export function weeklyShare(series, start, end, field, minN = 3) {
+  const by = new Map();
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x && x.asleep > 0) {
+      const w = d - weekday(d);
+      const r = by.get(w) ?? { part: 0, all: 0, n: 0 };
+      r.part += x[field];
+      r.all += x.asleep;
+      r.n++;
+      by.set(w, r);
+    }
+  }
+  return [...by].filter(([, r]) => r.n >= minN).sort((a, b) => a[0] - b[0]).map(([d, r]) => ({ d, v: (r.part / r.all) * 100, n: r.n }));
+}
+
+// 每週中位數：f(x) 取每晚的值（例如入睡時刻）；夜晚少於 minN 的週不列。d 為該週星期一
+export function weeklyMedian(series, start, end, f, minN = 3) {
+  const by = new Map();
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    const v = x ? f(x) : null;
+    if (v != null) {
+      const w = d - weekday(d);
+      by.set(w, [...(by.get(w) ?? []), v]);
+    }
+  }
+  return [...by].filter(([, a]) => a.length >= minN).sort((a, b) => a[0] - b[0]).map(([d, a]) => ({ d, v: median(a), n: a.length }));
+}
+
+// 低頻量測（體重等）每月首末：首＝該月第一個量測日的第一筆，末＝最後量測日的最後一筆；days 為有量測的天數
+export function monthlyFirstLast(series, start, end) {
+  const by = new Map();
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      const ym = dayStr(d).slice(0, 7);
+      const r = by.get(ym) ?? { ym, first: (x.first ?? { v: x.v }).v, last: null, days: 0 };
+      r.last = (x.last ?? { v: x.v }).v;
+      r.days++;
+      by.set(ym, r);
+    }
+  }
+  return [...by.values()];
+}
+
+// 期間內日值（當日平均）最低與最高的日子
+export function extremeDays(series, start, end) {
+  let min = null, max = null;
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (x) {
+      if (!min || x.v < min.v) {
+        min = { d, v: x.v };
+      }
+      if (!max || x.v > max.v) {
+        max = { d, v: x.v };
+      }
+    }
+  }
+  return { min, max };
+}
+
 // 期間統計：無紀錄不補零
 export function periodStats(series, start, end) {
   let n = 0, sum = 0, max = null;

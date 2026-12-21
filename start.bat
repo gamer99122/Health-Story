@@ -1,5 +1,5 @@
 @echo off
-rem Start Health-Story locally. Closing the page stops the server.
+rem Start Health-Story locally. Closing this window (or Ctrl+C) stops the server; closing the web page does not.
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (

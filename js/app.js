@@ -1540,6 +1540,8 @@ function trendExplorer(initial, choices = null) {
           band ? ` · 灰色帶是過去一年的中間一半（${trendValue(m, band[0])}～${trendValue(m, band[1])}）` : '',
           m.key === Q + 'HeartRate' ? ' · 直線為最低至最高，圓點為平均' : '',
           m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 橘線為最近七個區間的移動中位數' : ''));
+      // 自訂目標的達標天數（逐日值，與圖表粒度無關）；目標是使用者自己填的
+      const gd = goal ? S.goalDays(trendSeries(m), start, end, goal) : null;
       const input = ['sum', 'dur'].includes(m.kind) ? h('label', { class: 'trend-goal' }, '每日目標（' + m.unit + '） ',
         h('input', { type: 'number', min: 0, step: 'any', value: goal ?? '', onchange: (e) => {
           const value = e.target.valueAsNumber;
@@ -1547,7 +1549,7 @@ function trendExplorer(initial, choices = null) {
           else goals.delete(m.key);
           repaint();
           plots.querySelectorAll('figure')[index]?.querySelector('input')?.focus({ preventScroll: true });
-        } })) : null;
+        } }), gd?.valid ? h('small', {}, `　達標 ${gd.met}／${gd.valid} 天，最長連續 ${gd.longest} 天`) : null) : null;
       svg.addEventListener('keydown', (e) => {
         const i = current.findIndex((b) => pinned != null && b.from <= pinned && pinned <= b.to);
         if (e.key === 'Escape') {
@@ -1924,6 +1926,31 @@ function heatBlock(m) {
 }
 
 // ---------- 活動圓圈 ----------
+// 三圈達標習慣（簡單、專業模式都顯示）：連續天數、星期幾、沒全達標時是哪幾圈沒達成；只描述，不評價
+function ringHabitSection(r, s, e) {
+  if (!r.all[1]) {
+    return null;
+  }
+  const hb = S.ringHabits(data.rings, s, e);
+  const span = (x) => `${md(x.end - x.n + 1)}–${md(x.end)}`;
+  const facts = [
+    h('li', {}, `最長連續三圈全達：${hb.longest.n} 天${hb.longest.n ? `（${span(hb.longest)}）` : ''}`),
+    h('li', {}, `最近一個完整紀錄日（${md(hb.cur.end)}）往前連續三圈全達：${hb.cur.n} 天`),
+  ];
+  if (hb.miss.days) {
+    facts.push(h('li', {}, `沒有三圈全達的 ${hb.miss.days} 天裡：活動圈沒達成 ${hb.miss.move} 天、運動圈 ${hb.miss.exercise} 天、站立圈 ${hb.miss.stand} 天（一天可能有多圈沒達成）`));
+  }
+  const out = [h('h3', {}, '三圈達標習慣'), h('ul', { class: 'facts' }, facts)];
+  if (r.all[1] >= 14) {
+    out.push(h('p', { class: 'chart-title' }, '星期幾三圈全達的比例'),
+      hbars([...'一二三四五六日'].map((c, i) => {
+        const [a, b] = hb.wd[i];
+        return { label: `週${c}`, v: b ? a / b : 0, text: b ? `${a}／${b} 天（${Math.round((a / b) * 100)}%）` : '無紀錄' };
+      }), '星期幾三圈全達的比例'));
+  }
+  return h('section', { class: 'metric' }, out);
+}
+
 function ringsPanel() {
   const [s, e] = st.range, cr = cmpRange();
   const r = S.ringStats(data.rings, s, e), p = cr ? S.ringStats(data.rings, cr[0], cr[1]) : null;
@@ -1938,6 +1965,7 @@ function ringsPanel() {
       h('p', { class: 'about' }, '活動圈看活動消耗的熱量、運動圈看運動分鐘、站立圈看有幾個小時站起來活動；每天達到自己設定的目標就算完成。'),
       h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, rings: rs.ctx })[0]?.text ?? `${whenText()}沒有活動圓圈的紀錄。`),
       rs.chart),
+    ringHabitSection(r, s, e),
     h('section', { class: 'metric pro' },
       h('h3', {}, '活動圓圈達標'),
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(p ? [`前期 ${fmtRange(cr)}`] : [])], rows),
@@ -1947,7 +1975,7 @@ function ringsPanel() {
         const useTime = !(x.moveGoal > 0) && x.moveTimeGoal > 0;
         return [fmtDayW(d), useTime ? v(x.moveTime, x.moveTimeGoal, '分鐘') : v(x.move, x.moveGoal, 'kcal'), v(x.exercise, x.exerciseGoal, ''), v(x.stand, x.standGoal, '')];
       })))),
-  ];
+  ].filter(Boolean);
 }
 
 // ---------- 運動 ----------

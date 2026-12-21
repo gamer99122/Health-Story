@@ -109,6 +109,16 @@ export function personalBests(list, paceTypes, { minCount = 3, minKm = 1 } = {})
   return [...by.values()].filter((r) => r.count >= minCount).sort((a, b) => b.count - a.count);
 }
 
+// 當日各圈的 [實績, 目標]；沒有活動熱量目標時，活動圈改用活動時間
+function ringPairs(x) {
+  const useTime = !(x.moveGoal > 0) && x.moveTimeGoal > 0;
+  return {
+    move: useTime ? [x.moveTime, x.moveTimeGoal] : [x.move, x.moveGoal],
+    exercise: [x.exercise, x.exerciseGoal],
+    stand: [x.stand, x.standGoal],
+  };
+}
+
 export function ringStats(rings, start, end) {
   const r = { move: [0, 0], exercise: [0, 0], stand: [0, 0], all: [0, 0], days: 0 };
   for (let d = start; d <= end; d++) {
@@ -117,12 +127,7 @@ export function ringStats(rings, start, end) {
       continue;
     }
     r.days++;
-    const useTime = !(x.moveGoal > 0) && x.moveTimeGoal > 0;
-    const pairs = {
-      move: useTime ? [x.moveTime, x.moveTimeGoal] : [x.move, x.moveGoal],
-      exercise: [x.exercise, x.exerciseGoal],
-      stand: [x.stand, x.standGoal],
-    };
+    const pairs = ringPairs(x);
     let full = true, allMet = true;
     for (const [k, [v, g]] of Object.entries(pairs)) {
       if (v == null || !(g > 0)) {
@@ -144,6 +149,63 @@ export function ringStats(rings, start, end) {
     }
   }
   return r;
+}
+
+// 三圈達標的習慣，只算三圈都有實績與目標的日子（與 ringStats 的 all 同一分母）：
+// longest＝最長連續三圈全達（n 天、結束日）；cur＝最後一個完整紀錄日往前連續全達的天數；
+// wd＝星期一至日各 [全達天數, 完整紀錄天數]；miss＝沒全達標的日子裡各圈沒達成的天數（一天可同時沒達成多圈）。
+// 沒有完整紀錄的日子會中斷連續。
+export function ringHabits(rings, start, end) {
+  const wd = Array.from({ length: 7 }, () => [0, 0]);
+  const miss = { move: 0, exercise: 0, stand: 0, days: 0 };
+  let run = 0, longest = { n: 0, end: null }, cur = { n: 0, end: null };
+  for (let d = start; d <= end; d++) {
+    const x = rings?.[d];
+    const pairs = x ? ringPairs(x) : null;
+    const keys = pairs ? Object.keys(pairs) : [];
+    if (!pairs || !keys.every((k) => pairs[k][0] != null && pairs[k][1] > 0)) {
+      run = 0;
+      continue;
+    }
+    const unmet = keys.filter((k) => pairs[k][0] < pairs[k][1]);
+    wd[weekday(d)][1]++;
+    if (unmet.length) {
+      run = 0;
+      miss.days++;
+      for (const k of unmet) {
+        miss[k]++;
+      }
+    } else {
+      wd[weekday(d)][0]++;
+      run++;
+      if (run > longest.n) {
+        longest = { n: run, end: d };
+      }
+    }
+    cur = { n: run, end: d };
+  }
+  return { longest, cur, wd, miss };
+}
+
+// 每日值達到自訂目標的天數：valid＝有紀錄的天數，longest＝最長連續達標天數（沒紀錄的日子會中斷連續）
+export function goalDays(series, start, end, goal) {
+  let met = 0, valid = 0, run = 0, longest = 0;
+  for (let d = start; d <= end; d++) {
+    const x = series.get(d);
+    if (!x) {
+      run = 0;
+      continue;
+    }
+    valid++;
+    if (x.v >= goal) {
+      met++;
+      run++;
+      longest = Math.max(longest, run);
+    } else {
+      run = 0;
+    }
+  }
+  return { met, valid, longest };
 }
 
 // 星期一至日平均、平日與週末平均（以有效日計）

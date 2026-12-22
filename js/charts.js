@@ -1,6 +1,6 @@
 // 通用圖表：只吃傳進來的數列，不讀應用程式狀態。回傳 DOM／SVG 元素，文字都走 textContent。
 import { h, sv, tint } from './dom.js';
-import { md, fmtDay } from './format.js';
+import { md, fmtDay, nf, clock } from './format.js';
 
 // 小圖縱軸留白：至少涵蓋數值 ±5%，避免小變化被放大成大起伏（走勢小圖與點線圖共用）
 export const padOf = (lo, hi) => Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1);
@@ -147,7 +147,21 @@ export function donut(items, center) {
   }
   svg.append(sv('text', { class: 'center', x: 100, y: 104, 'text-anchor': 'middle' }, center[0]), sv('text', { class: 'center-sub', x: 100, y: 124, 'text-anchor': 'middle' }, center[1]));
   return h('div', { class: 'ring-wrap' }, svg, h('ul', { class: 'ring-list' }, items.map((x) =>
-    h('li', {}, tint(h('i'), x.color), h('span', {}, x.label), h('b', {}, x.text), h('small', {}, `${Math.round((x.v / total) * 100)}%`)))));
+    h('li', {}, tint(h('i'), x.color), h('span', {}, x.label), h('b', {}, x.text), h('small', {}, x.text.endsWith('%') ? '' : `${Math.round((x.v / total) * 100)}%`)))));
+}
+// 圓環中間的合計時間：滿 1 小時用小時、不滿用分鐘
+export const hoursCenter = (min) => (min >= 60 ? [nf(1).format(min / 60), '小時'] : [nf(0).format(min), '分鐘']);
+
+// 24 小時鐘面：正上方是 0 點，順時針；from、to 為「從中午起算的分鐘」，塗滿兩者之間
+export function clockRing(from, to, color, aria) {
+  const svg = sv('svg', { viewBox: '0 0 200 200', class: 'rings donut clock', role: 'img', 'aria-label': aria });
+  svg.append(sv('circle', { class: 'track', cx: 100, cy: 100, r: 66 }),
+    sv('circle', { class: 'arc', cx: 100, cy: 100, r: 66, pathLength: 100, 'stroke-dasharray': `${((to - from) / 14.4).toFixed(2)} 100`, transform: `rotate(${((from + 720) / 4 - 90).toFixed(2)} 100 100)` }),
+    sv('text', { class: 'center', x: 100, y: 102, 'text-anchor': 'middle' }, clock(from)), sv('text', { class: 'center-sub', x: 100, y: 122, 'text-anchor': 'middle' }, `到 ${clock(to)}`));
+  for (const [t, x, y] of [['0', 100, 14], ['6', 192, 105], ['12', 100, 197], ['18', 8, 105]]) {
+    svg.append(sv('text', { class: 'hour', x, y, 'text-anchor': 'middle' }, t));
+  }
+  return tint(svg, color);
 }
 
 // 同心圓環：每圈長度 = 完成比例；旁邊直接列出名稱與數字，不只靠顏色辨識

@@ -5,7 +5,7 @@ import { buildStories, recentStories, versus, PLAIN, baselineSentence } from './
 import { fitWindow, trendBuckets } from './trend.js';
 import { $, h, sv, table, tint } from './dom.js';
 import { nf, dur, fmt, fmtDiff, fmtDay, fmtDayW, fmtRange, clock, fromNoon, localTime, md, wd } from './format.js';
-import { padOf, niceMax, gauge, meter, hbars, pointLine, ringsChart } from './charts.js';
+import { padOf, niceMax, gauge, meter, hbars, donut, hoursCenter, clockRing, pointLine, ringsChart } from './charts.js';
 import { bindWorkouts, workoutsPanel } from './workouts.js';
 
 // ---------- 指標與頁籤 ----------
@@ -458,7 +458,7 @@ function sleepSimple(ser, s, e) {
   if (stages.some((x) => x.v > 0)) {
     out.push(h('p', { class: 'chart-title' }, '一般一晚的組成'),
       h('p', { class: 'about' }, '手錶把睡著的時間分成幾種階段：深睡、核心（較淺的睡眠）、REM（多半在作夢的階段）；「夜裡醒來」是中途短暫醒著的時間。'),
-      hbars(stages.map((x) => ({ ...x, text: dur(x.v) })), '一般一晚各睡眠階段的時數'));
+      donut(stages.map((x) => ({ ...x, text: dur(x.v) })), hoursCenter(stages.reduce((a, x) => a + x.v, 0))));
   }
 
   return out;
@@ -515,7 +515,7 @@ function sleepRhythm(ser, s, e) {
   const counts = S.histCounts(nights.map(([, x]) => x.asleep), edges);
   const names = ['少於 5 小時', '5～6 小時', '6～7 小時', '7～8 小時', '8～9 小時', '9 小時以上'];
   out.push(h('p', { class: 'chart-title' }, '一晚睡多久的分布（各區間的晚數）'),
-    hbars(counts.map((n, i) => ({ label: names[i], v: n, text: `${n} 晚（${Math.round((n / nights.length) * 100)}%）` })), '一晚實睡時數的分布'));
+    donut(counts.map((n, i) => ({ label: names[i], v: n, text: `${n} 晚`, color: `color-mix(in srgb, var(--s7) ${25 + i * 15}%, var(--surface))` })), [String(nights.length), '晚'])); // 睡越久顏色越亮
   // 每週深睡與 REM 占實睡的比例（該週至少 3 晚才列）
   for (const [field, name] of [['deep', '深睡'], ['rem', 'REM']]) {
     const w = S.weeklyShare(ser, s, e, field);
@@ -610,18 +610,6 @@ function metricDetails(m, ser, s, e) {
   return out;
 }
 
-// 一晚的時間軸（18:00 到隔天 12:00），標出平均入睡到起床的區段；bed、wake 為「從中午起算的分鐘」
-function sleepBar(bed, wake) {
-  const W = 300, H = 50, x = (v) => ((v - 360) / 1080) * W; // 360 = 18:00，1440 = 隔天 12:00
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'sleepbar', role: 'img', 'aria-label': `通常 ${clock(bed)} 睡、${clock(wake)} 起床` });
-  svg.append(sv('rect', { class: 'track', x: 0, y: 12, width: W, height: 14, rx: 7 }));
-  svg.append(sv('rect', { class: 'span', x: x(bed), y: 12, width: Math.max(4, x(wake) - x(bed)), height: 14, rx: 7 }));
-  for (const [v, t] of [[360, '18:00'], [720, '00:00'], [1080, '06:00'], [1440, '12:00']]) {
-    svg.append(sv('text', { class: 'axis', x: x(v), y: H - 4, 'text-anchor': v === 360 ? 'start' : v === 1440 ? 'end' : 'middle' }, t));
-  }
-  return tint(svg, METRICS.get('sleep').color);
-}
-
 function dashTiles(s, e, cr) {
   const out = [];
   const go = (tab, text, focusKey) => h('button', { type: 'button', class: 'link', onclick: () => openTab(tab, focusKey) }, text);
@@ -652,7 +640,7 @@ function dashTiles(s, e, cr) {
     const { bed, wake } = S.sleepClock(series(sm), s, e);
     out.push(h('section', { class: 'tile' }, h('h3', {}, '睡眠作息'),
       h('div', { class: 'big' }, `一晚約 ${dur(S.median(nights.map((x) => x.asleep)))}`),
-      sleepBar(bed, wake),
+      clockRing(bed, wake, sm.color, `通常 ${clock(bed)} 睡、${clock(wake)} 起床`),
       h('dl', { class: 'kv' },
         h('dt', {}, '通常幾點睡'), h('dd', {}, clock(bed)),
         h('dt', {}, '通常幾點起床'), h('dd', {}, clock(wake)),
@@ -1007,6 +995,11 @@ function metricBody(m) {
   out.push(trendExplorer([m]));
   if (m.kind === 'sleep') {
     out.push(...sleepWeekdayCharts(ser, s, e));
+  }
+  const fat = m.key === Q + 'BodyFatPercentage' ? S.firstLast(ser, s, e).last : null;
+  if (fat) {
+    out.push(h('p', { class: 'chart-title' }, `最近一次的體脂率（${fmtDay(fat.d)}）`),
+      donut([{ label: '體脂', v: fat.v, text: fmt(m, fat.v), color: m.color }, { label: '體脂以外', v: 100 - fat.v, text: fmt(m, 100 - fat.v), color: 'var(--line)' }], [fmt(m, fat.v), '體脂率']));
   }
   out.push(h('div', { class: 'simple-only' },
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.group) ? metricDetails(m, ser, s, e) : [])));
@@ -1791,10 +1784,10 @@ function ringHabitSection(r, s, e) {
   const out = [h('h3', {}, '三圈達標習慣'), h('ul', { class: 'facts' }, facts)];
   if (r.all[1] >= 14) {
     out.push(h('p', { class: 'chart-title' }, '星期幾三圈全達的比例'),
-      hbars([...'一二三四五六日'].map((c, i) => {
+      h('ul', { class: 'wk-rings' }, [...'一二三四五六日'].map((c, i) => {
         const [a, b] = hb.wd[i];
-        return { label: `週${c}`, v: b ? a / b : 0, text: b ? `${a}／${b} 天（${Math.round((a / b) * 100)}%）` : '無紀錄' };
-      }), '星期幾三圈全達的比例'));
+        return h('li', {}, gauge(b ? (a / b) * 100 : 0), h('span', {}, `週${c}`), h('small', {}, b ? `${a}／${b} 天` : '無紀錄'));
+      })));
   }
   return h('section', { class: 'metric' }, out);
 }

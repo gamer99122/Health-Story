@@ -150,10 +150,6 @@ dialog { width: min(1100px, 96vw); max-height: 92vh; background: var(--page); co
   .diary.hb .dval { grid-area: 1 / 2; }
   .diary.hb .dtrack { grid-area: 2 / 1 / 3 / -1; } .dlab, .dval, .dtick span { font-size: .78rem; } }
 .facts { margin: .25rem 0 .75rem; padding-left: 1.2rem; line-height: 1.8; }
-.sleepbar { width: 100%; height: auto; }
-.sleepbar .track { fill: var(--line); }
-.sleepbar .span { fill: var(--c, var(--s1)); transform-box: fill-box; transform-origin: left; animation: grow-x .7s cubic-bezier(.3,.7,.4,1) .2s both; }
-.sleepbar .axis { fill: var(--ink2); font-size: 15px; }
 .meter-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; font-size: .9rem; }
 .meter-row .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mini { width: 28px; height: 28px; }
@@ -202,6 +198,10 @@ body:not(.simple) .simple-only { display: none !important; }
 .ring-list i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .ring-list i.r1 { background: var(--s8); } .ring-list i.r2 { background: var(--s3); } .ring-list i.r3 { background: var(--s1); }
 .donut .arc { stroke: var(--c); stroke-width: 26; stroke-linecap: butt; }
+.donut .track { stroke-width: 26; } .clock { align-self: center; } .clock .hour { fill: var(--ink2); font-size: 14px; }
+.donut-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0 24px; }
+.wk-rings { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; margin: 0; padding: 0; text-align: center; }
+.wk-rings li { display: grid; justify-items: center; gap: 2px; } .wk-rings small { color: var(--ink2); }
 .donut + .ring-list i { background: var(--c); } .donut + .ring-list b { font-size: 1rem; text-align: right; }
 .ring-list b { font-size: 1.3rem; } .ring-list small { color: var(--ink2); }
 .chart-title { margin: 14px 0 0; font-size: .9rem; color: var(--ink2); }

@@ -44,10 +44,13 @@ test('年度回顧：睡眠用中位數，過長的紀錄不當成最久的一�
   sleep.set(day('2026-01-05'), night(60)(day('2026-01-05')));
   sleep.set(day('2026-01-06'), night(540)(day('2026-01-06')));
   sleep.set(day('2026-01-07'), night(1300)(day('2026-01-07')));
+  sleep.set(day('2026-01-08'), { ...night(450)(day('2026-01-08')), other: 90 });
   const p = page(build({ sleep }), 'sleep');
-  assert.match(p.lines[0], /7 小時 30 分（中位數）/);
-  assert.match(p.lines[1], /23:00 左右睡、07:00 左右起床/);
-  assert.match(p.lines[2], /1\/6（二）醒來那晚，9 小時 00 分/);
+  assert.equal(p.big, '161'); // (17×450 + 60 + 540 + 1300 + 90) ÷ 60，午睡算進合計
+  assert.match(p.lines[0], /20 晚合計，含午睡等其他時段 1 小時 30 分（1 天）/);
+  assert.match(p.lines[1], /7 小時 30 分（中位數）/);
+  assert.match(p.lines[2], /23:00 左右睡、07:00 左右起床/);
+  assert.match(p.lines[3], /1\/6（二）醒來那晚，9 小時 00 分/);
   assert.deepEqual(p.clock, { bed: 660, wake: 1140 }); // 從中午起算的分鐘：23:00、07:00
 });
 

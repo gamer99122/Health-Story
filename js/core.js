@@ -926,13 +926,44 @@ function finishCum(cum, q) {
   return out;
 }
 
-export function sleepNight(iv) {
+const SLEEP_GAP = 3 * 3600; // 中間醒著不超過 3 小時，仍算同一段睡眠
+const NAP_MAX = 3 * 3600;
+const NAP_END = 6 * 3600; // 從中午起算，即 18:00
+
+// 把睡著的區間分段，回傳最長一段的 [起, 訖]。整天只有 18:00 前結束、不到 3 小時的一段時視為午睡（晚上沒戴錶），回傳 null
+function mainSleep(asleep, off) {
+  let best = null, cur = null;
+  for (let i = 0; i < asleep.length; i += 2) {
+    const [a, b] = [asleep[i], asleep[i + 1]];
+    if (cur && a - cur.b <= SLEEP_GAP) {
+      cur.b = b;
+      cur.n += b - a;
+    } else {
+      cur = { a, b, n: b - a };
+    }
+    if (!best || cur.n > best.n) {
+      best = cur;
+    }
+  }
+  if (!best) {
+    return null;
+  }
+  const fromNoon = (((best.a + off - D / 2) % D) + D) % D;
+  return best.n < NAP_MAX && fromNoon + best.b - best.a <= NAP_END ? null : [best.a, best.b];
+}
+
+// 一晚只算最長的一段睡眠（asleep、分期、入睡與醒來時刻都是）；同一天其他時段睡著的分鐘數（例如午睡）另列在 other
+export function sleepNight(iv, off) {
   const by = [[], [], [], [], [], []];
   for (let i = 0; i < iv.length; i += 3) {
     by[iv[i + 2]].push(iv[i], iv[i + 1]);
   }
-  const [inBed, unspec, core, deep, rem, awake] = by.map(union);
-  const asleep = subtract(union([...by[1], ...by[2], ...by[3], ...by[4]]), awake);
+  const all = by.map(union), allAsleep = subtract(union([...by[1], ...by[2], ...by[3], ...by[4]]), all[5]);
+  const [from, to] = mainSleep(allAsleep, off) ?? [0, 0];
+  const clip = (u) => subtract(u, [-Infinity, from, to, Infinity]);
+  // 在床與清醒可能在睡著之前或醒來之後，取主要睡眠前後 3 小時內的整段
+  const near = (u) => u.filter((_, i) => u[i - (i % 2)] <= to + SLEEP_GAP && u[i - (i % 2) + 1] >= from - SLEEP_GAP);
+  const [core, deep, rem] = all.slice(2, 5).map(clip), inBed = near(all[0]), awake = near(all[5]), asleep = clip(allAsleep);
   const staged = [core, deep, rem];
   const excl = staged.map((u, i) => subtract(subtract(u, union(staged.filter((_, j) => j !== i).flat())), awake));
   const exclLen = excl.map(len);
@@ -940,6 +971,7 @@ export function sleepNight(iv) {
   const m = (x) => x / 60;
   return {
     asleep: m(len(asleep)),
+    other: m(len(allAsleep) - len(asleep)),
     inBed: m(len(inBed)),
     awake: m(len(awake)),
     core: m(exclLen[0]),
@@ -956,7 +988,7 @@ function finishSleep(sleep) {
   const out = {};
   for (const [k, x] of sleep) {
     const [src, n] = k.split('\u0001');
-    (out[n] ??= {})[src] = { ...sleepNight(x.iv), off: x.off };
+    (out[n] ??= {})[src] = { ...sleepNight(x.iv, x.off), off: x.off };
   }
   return out;
 }

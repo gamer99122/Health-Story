@@ -378,8 +378,20 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .year-page .story-text + .story-text { margin-top: 6px; }
 .year-page .story-chart, .year-page .ring-wrap, .year-grid { margin-top: 24px; }
 .year-page .rings { width: 210px; height: 210px; }
-/* 手機：運動圓環縮小，常見的 5 種以內一個畫面放得下，方便截圖 */
-@media (max-width: 600px) { .year-page .ring-wrap { gap: 12px; margin-top: 16px; } .year-page .donut:not(.clock) { width: 140px; height: 140px; } }
+/* 手機：每頁盡量一個畫面放得下，方便截圖。圓環縮小；12 個月的長條改回標籤、長條、數值同一行 */
+@media (max-width: 600px) {
+  .year-big { margin-bottom: 8px; }
+  .year-page .story-text { font-size: 1.1rem; line-height: 1.5; }
+  .year-page .story-chart, .year-page .ring-wrap, .year-grid { margin-top: 16px; }
+  .year-page .ring-wrap { gap: 12px; }
+  .year-page .donut { width: 140px; height: 140px; }
+  .year-page .clock { width: 170px; height: 170px; }
+  .year-page .diary.hb { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+  .year-page .diary.hb .drow { grid-template-columns: subgrid; margin-bottom: 0; }
+  .year-page .diary.hb .dtrack { grid-area: 1 / 2; }
+  .year-page .diary.hb .dval { grid-area: 1 / 3; }
+  .year-rows > div { padding: 8px 0; }
+}
 .year-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(100%, 720px); margin: 0 auto; }
 .year-nav button { min-width: 7em; min-height: 44px; }
 .year-nav button:disabled { opacity: .45; cursor: default; }

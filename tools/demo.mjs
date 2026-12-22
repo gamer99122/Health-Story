@@ -55,6 +55,10 @@ for (let d = 0; d < 544; d++) {
   if (d % 9 !== 4) {
     lines.push(SL(base + 10800, base + 11700, 'Awake'), SL(base + 11700, base + 14400, 'AsleepREM'), SL(base + 14400, base + 23400, 'AsleepCore'));
   }
+  // 三分之二的日子有午睡：用來檢查午睡不會被當成晚上的入睡時間
+  if (d % 3 !== 1) {
+    lines.push(SL(base + 45600, base + 47700, 'AsleepCore'));
+  }
   if (d % 3 === 0) {
     const wt = ['Running', 'Walking', 'Running', 'HighIntensityIntervalTraining', 'Walking', 'FunctionalStrengthTraining', 'Running', 'PaddleSports'][(d / 3) % 8];
     lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${wt}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,

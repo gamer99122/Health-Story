@@ -60,8 +60,11 @@ export function buildYear({ year, first, end, steps, sleep, rhr, rings, workouts
   if (sl.valid) {
     const sc = S.sleepClock(sleep, s, e);
     const longest = topOf(S.daysIn(sleep, s, e).filter(([, x]) => x.v <= CAPS.sleep), ([, x]) => x.v);
-    pages.push({ key: 'sleep', title: '這一年睡了多久', big: int(sl.total / 60), unit: '小時', lines: [
-      `有紀錄的 ${sl.valid} 晚合計。一般一晚睡 ${dur(sl.med)}（中位數）。`,
+    // 合計含其他時段的睡眠（例如午睡）；一般一晚、時刻與最久的一晚只看主要睡眠
+    const others = S.daysIn(sleep, s, e).map(([, x]) => x.other ?? 0).filter((v) => v > 0), other = others.reduce((a, v) => a + v, 0);
+    pages.push({ key: 'sleep', title: '這一年睡了多久', big: int((sl.total + other) / 60), unit: '小時', lines: [
+      `有紀錄的 ${sl.valid} 晚合計${other ? `，含午睡等其他時段 ${dur(other)}（${others.length} 天）` : ''}。`,
+      `一般一晚睡 ${dur(sl.med)}（中位數）。`,
       sc.n && `通常 ${clock(sc.bed)} 左右睡、${clock(sc.wake)} 左右起床。`,
       longest && `睡最久的一晚是 ${wd(longest[0])}醒來那晚，${dur(longest[1].v)}。`,
     ], clock: sc.n ? { bed: sc.bed, wake: sc.wake } : null });

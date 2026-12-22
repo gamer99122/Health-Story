@@ -120,12 +120,30 @@ test('睡眠分期重疊只計一次並標記衝突、跨中午切分', async ()
   ].join('\n'));
   const s = sleepSeries(r.sleep);
   const a = s.get(parseDay('2026-06-02'));
-  assert.equal(a.asleep, 180);
-  assert.equal(a.deep + a.rem + a.unspec + a.core, 180);
+  assert.equal(a.asleep, 120); // 01:00–03:00 是最長的一段；11:00–12:00 另列
+  assert.equal(a.other, 60);
+  assert.equal(a.deep + a.rem + a.unspec + a.core, 120);
   assert.equal(a.unspec, 30);
   assert.equal(a.conflict, true);
-  assert.equal(s.get(parseDay('2026-06-03')).asleep, 60);
+  assert.equal(s.get(parseDay('2026-06-03')), undefined); // 只有 12:00–13:00，不算一晚
   assert.equal(r.quality.splitNight, 1);
+});
+
+test('睡眠只算最長的一段：午睡不當成入睡，夜裡醒來再睡仍算同一段', async () => {
+  const W = 'W', S = (a, b, v = 'AsleepCore') => sleepRec(W, `2026-06-${a}:00 +0800`, `2026-06-${b}:00 +0800`, v);
+  const r = await one([
+    S('01 12:40', '01 13:15'), S('01 13:15', '01 13:20', 'Awake'), // 午睡
+    S('01 23:30', '02 07:00', 'InBed'), S('02 00:00', '02 03:00'), S('02 03:00', '02 04:30', 'Awake'), S('02 04:30', '02 07:00', 'AsleepDeep'),
+    S('02 13:00', '02 13:30'), // 晚上沒戴錶
+    S('03 13:00', '03 17:00'), // 白天睡 4 小時（例如輪班）仍算一晚
+    S('04 20:00', '04 21:00'), S('05 01:00', '05 07:00'), // 傍晚睡著，隔 4 小時才再睡
+  ].join('\n'));
+  const s = sleepSeries(r.sleep), d = (x) => parseDay(`2026-06-${x}`), a = s.get(d('02'));
+  assert.deepEqual([a.asleep, a.deep, a.awake, a.inBed, a.other], [330, 150, 90, 450, 35]);
+  assert.deepEqual([sleepClock(s, d('02'), d('02')).bed, sleepClock(s, d('02'), d('02')).wake], [720, 1140]); // 00:00、07:00
+  assert.equal(s.has(d('03')), false);
+  assert.equal(s.get(d('04')).asleep, 240);
+  assert.deepEqual([s.get(d('05')).asleep, s.get(d('05')).other], [360, 60]);
 });
 
 test('只有手機步數：不產生睡眠或其他指標零值', async () => {

@@ -67,7 +67,7 @@ function show(id) {
   $('bar').hidden = id !== 'report';
 }
 // ---------- 本機保存（瀏覽器 IndexedDB，只存分析後的統計結果，不存 ZIP、不上傳） ----------
-const SAVE_V = 4; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
+const SAVE_V = 5; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
 function store(mode, fn) {
   return new Promise((ok, no) => {
     const open = indexedDB.open('health-report', 1);
@@ -502,6 +502,11 @@ function sleepWeekdayCharts(ser, s, e) {
 // 睡眠頁（簡單、專業模式都顯示）：平日與週末、每晚入睡與醒來時刻、睡眠時數分布、每週深睡與 REM 占比
 function sleepRhythm(ser, s, e) {
   const out = [];
+  const others = S.daysIn(ser, s, e).map(([, x]) => x.other).filter((v) => v > 0);
+  if (others.length) {
+    out.push(h('p', { class: 'chart-title' }, '其他時段的睡眠（例如午睡）'),
+      h('p', { class: 'about' }, `有 ${others.length} 天另外記錄到其他時段的睡眠，這些日子一般 ${dur(S.median(others))}（中位數）。沒有算進一晚睡多久，也不影響入睡與起床時刻。`));
+  }
   const wk = S.sleepWeekSplit(ser, s, e);
   if (wk) {
     const { weekday: a, weekend: b } = wk;
@@ -1048,7 +1053,7 @@ function formula(m) {
   const common = '期間值以有紀錄日計算，無紀錄不補零；週／月為該區間有紀錄日的平均。';
   switch (m.kind) {
     case 'sleep':
-      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。';
+      return '口徑：一晚＝當地中午至隔日中午，以結束日標示，只算其中最長的一段睡眠（中間醒著不超過 3 小時仍算同一段）；其他時段的睡眠（例如午睡）另列，只有不到 3 小時、18:00 前結束的一段時不算一晚。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。';
     case 'sum':
     case 'dur':
       return `口徑：單位 ${m.unit}。每日值＝當日採用來源的${m.kind === 'dur' ? '紀錄時長' : '紀錄'}合計（重複只計一次，跨日紀錄依重疊秒數分攤並標記估算）。${common}7 日移動平均取含當日最近 7 個日曆日，至少 4 天有值。結果可能與 Apple「健康」不同（例如交替配戴多個裝置）。`;
@@ -1065,7 +1070,7 @@ function dayTable(m, ser, s, e) {
   const days = [...Array(e - s + 1).keys()].map((i) => e - i);
   const isSleep = m.kind === 'sleep', isSum = m.kind === 'sum' || m.kind === 'dur', isMeas = m.kind === 'avg' || m.kind === 'max';
   const cols = isSleep
-    ? ['夜（結束日）', '實睡', '在床', '清醒', '核心', '深睡', 'REM', '未分類', '入睡', '醒來', '採用來源', '其他來源數', '備註']
+    ? ['夜（結束日）', '實睡', '在床', '清醒', '核心', '深睡', 'REM', '未分類', '入睡', '醒來', '其他時段', '採用來源', '其他來源數', '備註']
     : isSum ? ['日期', '值', '採用來源', '其他來源排除筆數', '重複筆數', '備註']
     : isMeas ? ['日期', m.kind === 'max' ? '最高' : '平均', '最低', '最高', '筆數'] : ['日期', '次數'];
   const rows = days.map((d) => {
@@ -1075,7 +1080,7 @@ function dayTable(m, ser, s, e) {
       return [label, '無紀錄', ...Array(cols.length - 2).fill('')];
     }
     if (isSleep) {
-      return [label, ...[x.asleep, x.inBed, x.awake, x.core, x.deep, x.rem, x.unspec].map(dur), clock(fromNoon(x.start, x.off)), clock(fromNoon(x.end, x.off)), x.src, String(x.excluded), x.conflict ? '分期重疊，重疊部分列未分類' : ''];
+      return [label, ...[x.asleep, x.inBed, x.awake, x.core, x.deep, x.rem, x.unspec].map(dur), clock(fromNoon(x.start, x.off)), clock(fromNoon(x.end, x.off)), x.other > 0 ? dur(x.other) : '', x.src, String(x.excluded), x.conflict ? '分期重疊，重疊部分列未分類' : ''];
     }
     if (isSum) {
       return [label, fmt(m, x.v), x.src, String(x.excluded), String(x.dup), x.est ? '含跨日分攤（估算）' : ''];

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits,monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -477,7 +477,7 @@ test('睡眠直方圖、每週階段占比與低頻量測月變化', () => {
   assert.deepEqual(extremeDays(new Map(), 0, 5), { min: null, max: null });
 });
 
-test('三圈達標習慣與自訂目標天數', () => {
+test('三圈達標習慣', () => {
   const ok = { move: 500, moveGoal: 400, exercise: 30, exerciseGoal: 30, stand: 12, standGoal: 12 };
   // 第 4 天是星期一：4、5、6 全達；7 運動與站立沒達成；8 全達；9 沒資料；10 全達；11 缺站立目標（不完整）
   const rings = {
@@ -491,9 +491,6 @@ test('三圈達標習慣與自訂目標天數', () => {
   assert.deepEqual(h.miss, { move: 0, exercise: 1, stand: 1, days: 1 });
   // 沒有活動熱量目標時改用活動時間
   assert.equal(ringHabits({ 4: { moveTime: 40, moveTimeGoal: 30, exercise: 30, exerciseGoal: 30, stand: 12, standGoal: 12 } }, 4, 4).longest.n, 1);
-  // 自訂目標：第 3 天沒紀錄會中斷連續
-  const ser = new Map([[1, { v: 10 }], [2, { v: 12 }], [4, { v: 20 }], [5, { v: 9 }]]);
-  assert.deepEqual(goalDays(ser, 1, 5, 10), { met: 3, valid: 4, longest: 2 });
 });
 
 test('期間內有紀錄的日子與平日週末睡眠分組', () => {

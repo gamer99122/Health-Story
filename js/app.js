@@ -1292,7 +1292,6 @@ function trendExplorer(initial, choices = null) {
   const latest = data.last;
   let [start, end] = st.range, pinned = null, displayed, active = initial, updates = [], rows = [];
   let compare = st.cmp !== 'off', average = false, showBand = true;
-  const goals = new Map();
   const grain = h('select', { 'aria-label': '圖表時間粒度', onchange: repaint },
     [['auto', '自動'], ['day', '日'], ['week', '週'], ['month', '月']].map(([value, label]) => h('option', { value }, label)));
   grain.value = st.granAuto ? 'auto' : st.gran;
@@ -1398,8 +1397,7 @@ function trendExplorer(initial, choices = null) {
     });
     updates = [];
     plots.replaceChildren(...rows.map(({ m, current, previous, smoothing, band }, index) => {
-      const goal = goals.get(m.key);
-      const { svg, select, fraction } = trendPlot(m, current, previous, smoothing, goal, band);
+      const { svg, select, fraction } = trendPlot(m, current, previous, smoothing, band);
       const focusPlot = () => plots.querySelectorAll('svg')[index]?.focus({ preventScroll: true });
       trendGestures(svg, fraction, current, {
         preview: (day) => show(day),
@@ -1425,16 +1423,6 @@ function trendExplorer(initial, choices = null) {
           band ? ` · 灰色帶是過去一年的中間一半（${trendValue(m, band[0])}～${trendValue(m, band[1])}）` : '',
           m.key === Q + 'HeartRate' ? ' · 直線為最低至最高，圓點為平均' : '',
           m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 橘線為最近七個區間的移動中位數' : ''));
-      // 自訂目標的達標天數（逐日值，與圖表粒度無關）；目標是使用者自己填的
-      const gd = goal ? S.goalDays(trendSeries(m), start, end, goal) : null;
-      const input = ['sum', 'dur'].includes(m.kind) ? h('label', { class: 'trend-goal' }, '每日目標（' + m.unit + '） ',
-        h('input', { type: 'number', min: 0, step: 'any', value: goal ?? '', onchange: (e) => {
-          const value = e.target.valueAsNumber;
-          if (Number.isFinite(value) && value > 0) goals.set(m.key, value);
-          else goals.delete(m.key);
-          repaint();
-          plots.querySelectorAll('figure')[index]?.querySelector('input')?.focus({ preventScroll: true });
-        } }), gd?.valid ? h('small', {}, `　達標 ${gd.met}／${gd.valid} 天，最長連續 ${gd.longest} 天`) : null) : null;
       svg.addEventListener('keydown', (e) => {
         const i = current.findIndex((b) => pinned != null && b.from <= pinned && pinned <= b.to);
         if (e.key === 'Escape') {
@@ -1451,7 +1439,7 @@ function trendExplorer(initial, choices = null) {
         e.preventDefault();
         say(readout.textContent);
       });
-      return tint(h('figure', { class: 'trend-plot' }, caption, svg, input), m.color);
+      return tint(h('figure', { class: 'trend-plot' }, caption, svg), m.color);
     }));
     show(pinned, true);
   }
@@ -1502,14 +1490,14 @@ function trendExplorer(initial, choices = null) {
   return root;
 }
 
-function trendPlot(m, current, previous, smoothing, goal, band = null) {
+function trendPlot(m, current, previous, smoothing, band = null) {
   const W = 460, H = 172, left = 48, right = 438, top = 12, bottom = 142;
   const n = Math.max(current.length, previous?.length ?? 0);
   const bars = ['sum', 'dur', 'event'].includes(m.kind);
   const range = m.key === Q + 'HeartRate';
   const points = m.lowFreq || m.key === Q + 'HeartRateVariabilitySDNN';
   const values = [...current, ...(previous ?? [])].flatMap((b) => range ? [b.low, b.high] : [b.v])
-    .concat(smoothing ?? [], goal ?? []).filter((v) => v != null);
+    .concat(smoothing ?? []).filter((v) => v != null);
   let lo = Math.min(...values, ...(bars || !values.length ? [0] : []));
   let hi = Math.max(...values, ...(bars || !values.length ? [0] : []));
   if (lo === hi) {
@@ -1569,7 +1557,6 @@ function trendPlot(m, current, previous, smoothing, goal, band = null) {
   }
   if (previous) drawLine(previous.map((b) => b.v), 'trend-previous');
   if (smoothing) drawLine(smoothing, 'trend-average');
-  if (goal != null) svg.append(sv('line', { class: 'trend-goal-line', x1: left, x2: right, y1: y(goal), y2: y(goal) }));
   const cursor = sv('line', { class: 'trend-cursor', y1: top, y2: bottom, visibility: 'hidden' });
   svg.append(cursor);
   return { svg, select: (day) => {

@@ -251,13 +251,11 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .trend-plot text { fill: var(--ink2); font-size: 12px; }
 .trend-grid { stroke: var(--line); }
 .trend-bar { fill: var(--c, var(--s1)); }
-.trend-current, .trend-average, .trend-previous, .trend-goal-line, .trend-range, .trend-cursor { fill: none; stroke: var(--c, var(--s1)); stroke-width: 1.6; }
+.trend-current, .trend-average, .trend-previous, .trend-range, .trend-cursor { fill: none; stroke: var(--c, var(--s1)); stroke-width: 1.6; }
 .trend-range { opacity: .55; }
 .trend-previous { stroke: var(--ink); stroke-dasharray: 4 3; }
 .trend-average { stroke: var(--ink); }
-.trend-goal-line { stroke: var(--ink2); stroke-dasharray: 3 3; }
 .trend-cursor { stroke: var(--ink2); pointer-events: none; }
-.trend-goal input { width: 7em; }
 .trend-readout { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0; }
 .day-summary { border-top: 1px solid var(--line); padding-top: 8px; }
 .day-summary ul { margin: 4px 0; padding: 0; list-style: none; }

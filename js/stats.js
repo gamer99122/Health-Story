@@ -187,27 +187,6 @@ export function ringHabits(rings, start, end) {
   return { longest, cur, wd, miss };
 }
 
-// 每日值達到自訂目標的天數：valid＝有紀錄的天數，longest＝最長連續達標天數（沒紀錄的日子會中斷連續）
-export function goalDays(series, start, end, goal) {
-  let met = 0, valid = 0, run = 0, longest = 0;
-  for (let d = start; d <= end; d++) {
-    const x = series.get(d);
-    if (!x) {
-      run = 0;
-      continue;
-    }
-    valid++;
-    if (x.v >= goal) {
-      met++;
-      run++;
-      longest = Math.max(longest, run);
-    } else {
-      run = 0;
-    }
-  }
-  return { met, valid, longest };
-}
-
 // 星期一至日平均、平日與週末平均（以有效日計）
 export function weekdayStats(series, start, end) {
   const w = Array.from({ length: 7 }, () => []);

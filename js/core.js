@@ -568,6 +568,7 @@ export function createAggregator(tz = 'record') {
       let arr = cum.get(k);
       if (!arr) {
         cum.set(k, (arr = []));
+        arr.off = o; // shortcut: 每小時步數以當天第一筆的時區為準，當天跨時區時會偏幾小時；需要更準再逐筆存
       }
       arr.push(a, b, val, est);
     };
@@ -898,6 +899,19 @@ export function createAggregator(tz = 'record') {
   };
 }
 
+// 把一筆紀錄的數值依重疊秒數分到 24 個小時（a、b 為距當地午夜的秒數）
+function addHours(hours, a, b, v) {
+  const at = (t) => Math.max(0, Math.min(23, Math.floor(t / 3600)));
+  if (b <= a) {
+    hours[at(a)] += v;
+    return;
+  }
+  for (let i = at(a); i <= at(b - 1); i++) {
+    const from = i === at(a) ? a : i * 3600, to = i === at(b - 1) ? b : (i + 1) * 3600;
+    hours[i] += (v * (to - from)) / (b - a);
+  }
+}
+
 function finishCum(cum, q) {
   const out = {};
   for (const [k, arr] of cum) {
@@ -908,7 +922,7 @@ function finishCum(cum, q) {
     }
     rows.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
     let sum = 0, n = 0, dup = 0, est = 0;
-    const iv = [];
+    const iv = [], hours = type === Q + 'StepCount' ? Array(24).fill(0) : null, midnight = d * D - arr.off;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i], p = rows[i - 1];
       if (p && p[0] === r[0] && p[1] === r[1] && p[2] === r[2]) {
@@ -919,9 +933,12 @@ function finishCum(cum, q) {
       n++;
       est |= r[3];
       iv.push(r[0], r[1]);
+      if (hours) {
+        addHours(hours, r[0] - midnight, r[1] - midnight, r[2]);
+      }
     }
     q.dup += dup;
-    ((out[type] ??= {})[d] ??= {})[src] = { sum, union: len(union(iv)), n, dup, est: !!est };
+    ((out[type] ??= {})[d] ??= {})[src] = { sum, union: len(union(iv)), n, dup, est: !!est, ...(hours && { hours }) };
   }
   return out;
 }

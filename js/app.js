@@ -67,7 +67,7 @@ function show(id) {
   $('bar').hidden = id !== 'report';
 }
 // ---------- 本機保存（瀏覽器 IndexedDB，只存分析後的統計結果，不存 ZIP、不上傳） ----------
-const SAVE_V = 5; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
+const SAVE_V = 6; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
 function store(mode, fn) {
   return new Promise((ok, no) => {
     const open = indexedDB.open('health-report', 1);
@@ -459,7 +459,7 @@ function sleepSimple(ser, s, e) {
     return el;
   })), h('span'));
   const rows = nights.map(([d, n]) => {
-    const a = fromNoon(n.start, n.off), b = fromNoon(n.end, n.off), bar = h('i', { title: `${clock(a)}–${clock(b)}` });
+    const a = fromNoon(n.start, n.off), b = S.wakeMin(n), bar = h('i', { title: `${clock(a)}–${clock(b)}` });
     bar.style.left = `${pct(a)}%`;
     bar.style.width = `${Math.max(1, pct(b) - pct(a))}%`;
     return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${wd(d)}，${clock(a)} 睡到 ${clock(b)}，睡著 ${dur(n.asleep)}` },
@@ -524,9 +524,10 @@ function sleepRhythm(ser, s, e) {
   if (nights.length < 14) {
     return out;
   }
+  out.push(...sleepSpans(ser, s, e));
   // 每週的入睡與醒來時刻（該週各晚的中位數，單一異常夜不會拉出尖峰）；兩張圖各自縮放，看起伏而不是比高低
   for (const [field, name] of [['start', '入睡'], ['end', '醒來']]) {
-    const w = S.weeklyMedian(ser, s, e, (x) => (x.start == null ? null : fromNoon(x[field], x.off)));
+    const w = S.weeklyMedian(ser, s, e, (x) => (x.start == null ? null : field === 'end' ? S.wakeMin(x) : fromNoon(x.start, x.off)));
     if (w.length >= 3) {
       out.push(h('p', { class: 'chart-title' }, `每週${name}時刻（該週各晚的中位數）`),
         pointLine(w.map((x) => ({ d: x.d, v: x.v, tip: `${md(x.d)} 起的一週` })), w[0].d, w[w.length - 1].d, clock, `每週${name}時刻`, '最晚'));
@@ -545,6 +546,76 @@ function sleepRhythm(ser, s, e) {
       out.push(h('p', { class: 'chart-title' }, `每週${name}占實睡的比例`),
         pointLine(w.map((x) => ({ d: x.d, v: x.v, tip: `${md(x.d)} 起的一週` })), w[0].d, w[w.length - 1].d, (v) => `${v.toFixed(1)}%`, `每週${name}占實睡的比例`));
     }
+  }
+  return out;
+}
+
+// 睡眠頁：期間內每晚一條，由上到下是入睡到起床；虛線是一般的入睡與起床時刻
+function sleepSpans(ser, start, e) {
+  const s = Math.max(start, e - 365); // 再長就密到看不清，只畫最後一年
+  const nights = S.daysIn(ser, s, e).filter(([, x]) => x.start != null).map(([d, x]) => ({ d, a: fromNoon(x.start, x.off), b: S.wakeMin(x) }));
+  if (nights.length < 14) {
+    return [];
+  }
+  const phone = matchMedia('(max-width: 600px)').matches;
+  const W = phone ? 360 : 720, H = 240, L = 48, R = 10, T = 8, B = 26;
+  // 縱軸取多數夜晚的範圍（整點），極少數特別早或晚的夜晚貼邊，才不會把其他夜晚壓扁
+  const lo = Math.floor(S.quantile(nights.map((x) => x.a), 0.02) / 60) * 60, hi = Math.ceil(S.quantile(nights.map((x) => x.b), 0.98) / 60) * 60;
+  const y = (v) => T + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - T - B), step = (W - L - R) / (e - s + 1);
+  const bed = S.median(nights.map((x) => x.a)), wake = S.median(nights.map((x) => x.b));
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: phone ? 'fit' : '', role: 'img', 'aria-label': `每晚幾點睡到幾點，共 ${nights.length} 晚，一般 ${clock(bed)} 睡、${clock(wake)} 起床` });
+  const every = Math.max(1, Math.ceil((hi - lo) / 60 / 6)) * 60;
+  for (let v = lo; v <= hi; v += every) {
+    svg.append(sv('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }), sv('text', { class: 'axis', x: L - 5, y: y(v) + 4, 'text-anchor': 'end' }, clock(v)));
+  }
+  for (const { d, a, b } of nights) {
+    const r = sv('rect', { class: 'span', x: L + (d - s) * step, y: y(a), width: Math.max(0.6, step * 0.8), height: Math.max(1, y(b) - y(a)) });
+    r.append(sv('title', {}, `${fmtDayW(d)}：${clock(a)} 睡到 ${clock(b)}`));
+    svg.append(r);
+  }
+  for (const v of [bed, wake]) {
+    svg.append(sv('line', { class: 'usual', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+  }
+  const n = phone ? 4 : 6, days = e - s;
+  for (let i = 0; i < n; i++) {
+    const d = s + Math.round((days * i) / (n - 1));
+    svg.append(sv('text', { class: 'axis', x: L + (d - s + 0.5) * step, y: H - 6, 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, md(d)));
+  }
+  return [h('p', { class: 'chart-title' }, `每晚幾點睡到幾點（${s > start ? '最後一年的 ' : ''}${nights.length} 晚，每晚一條，由上到下是入睡到起床）`),
+    h('div', { class: 'chartbox' }, svg),
+    h('p', { class: 'about' }, `虛線是一般的入睡 ${clock(bed)} 和起床 ${clock(wake)}（中位數）；空白是沒有紀錄的晚上。`)];
+}
+
+// 步數：一天中幾點走最多（每小時平均，相加等於日均），以及星期幾 × 小時的熱圖
+function hourlyCharts(m, ser, s, e) {
+  const { n, hours, grid } = S.hourly(ser, s, e), total = hours?.reduce((a, v) => a + v, 0);
+  if (n < 7 || !total) {
+    return [];
+  }
+  const span = (i) => `${i}–${i + 1} 點`, steps = (v) => fmt(m, v);
+  // 頭尾幾乎沒走路的時段（不到全天 1%）合併說明，不逐列列出
+  const busy = hours.flatMap((v, i) => (v >= total * 0.01 ? [i] : [])), from = busy[0], to = busy[busy.length - 1], top = hours.indexOf(Math.max(...hours));
+  const rest = total - hours.slice(from, to + 1).reduce((a, v) => a + v, 0);
+  const chart = hbars(hours.slice(from, to + 1).map((v, k) => ({
+    label: span(from + k), v, text: `${from + k === top ? '最多 ' : ''}${steps(v)}`, color: from + k === top ? m.color : `color-mix(in srgb, ${m.color} 45%, transparent)`,
+  })), '一天中每小時平均步數');
+  chart.classList.add('compact');
+  const out = [h('p', { class: 'chart-title' }, `一天中幾點走最多（${n} 天平均，每小時步數）`), chart];
+  if (Math.round(rest) > 0) {
+    out.push(h('p', { class: 'about' }, `其他時段加起來平均 ${steps(rest)}。`));
+  }
+  const cells = grid.flatMap((row, w) => (row ?? []).map((v, i) => ({ v, w, i })));
+  if (cells.length) {
+    const max = cells.reduce((a, x) => (x.v > a.v ? x : a)), day = (w) => `週${'一二三四五六日'[w]}`;
+    // 依名次分五級（與每週熱圖相同），否則單一尖峰會讓其他時段全擠在最暗的一級
+    const sorted = cells.map((x) => x.v).sort((a, b) => a - b), cuts = [0.2, 0.4, 0.6, 0.8].map((p) => S.quantile(sorted, p)), level = (v) => cuts.filter((c) => v > c).length;
+    out.push(h('p', { class: 'chart-title' }, '星期幾的幾點走最多（依平均步數分五級，越亮越多）'),
+      h('div', { class: 'hour-grid', role: 'img', 'aria-label': `星期幾與小時的步數熱圖，最多的是${day(max.w)} ${span(max.i)}，平均 ${steps(max.v)}` },
+        grid.flatMap((row, w) => [h('span', {}, day(w)), ...Array.from({ length: 24 }, (_, i) => h('i', row
+          ? { class: `health-level-${level(row[i])}`, title: `${day(w)} ${span(i)}：平均 ${steps(row[i])}` }
+          : { class: 'health-empty', title: `${day(w)}：資料少於 3 天` }))]),
+        h('span'), [0, 6, 12, 18].map((i) => h('span', { class: 'hour' }, `${i} 點`))),
+      h('p', { class: 'about' }, `最多的是${day(max.w)} ${span(max.i)}，平均 ${steps(max.v)}。`));
   }
   return out;
 }
@@ -774,7 +845,37 @@ function recentPanel() {
       // 公開參考範圍：只並列數字與出處，不判定使用者的數字
       x.key === 'sleep' ? h('p', { class: 'about' }, '一般建議：18～64 歲 7～9 小時，65 歲以上 7～8 小時（美國國家睡眠基金會）') : null,
       h('p', { class: 'about' }, x.note),
-      h('button', { type: 'button', class: 'link', onclick: () => openTab(x.key) }, '看更多 →')))));
+      h('button', { type: 'button', class: 'link', onclick: () => openTab(x.key) }, '看更多 →')))),
+    weekTable(end, slp, ringEx.size ? ringEx : series(METRICS.get(Q + 'AppleExerciseTime'))));
+}
+
+// 最近 7 天一覽：一天一列，步數、睡眠、運動時間各畫小長條（各欄以 7 天內最大值為滿格），再列出安靜時心跳
+function weekTable(end, sleep, exercise) {
+  const step = METRICS.get(Q + 'StepCount'), rhr = METRICS.get(Q + 'RestingHeartRate'), days = [0, 1, 2, 3, 4, 5, 6].map((i) => end - i);
+  const cols = [
+    ['步數', series(step), (v) => nf(0).format(v), step.color],
+    ['睡眠', sleep, dur, METRICS.get('sleep').color],
+    ['運動', exercise, dur, METRICS.get(Q + 'AppleExerciseTime').color],
+    ['安靜時心跳', series(rhr), (v) => `${nf(0).format(v)} 下`, null],
+  ].filter(([, ser]) => days.some((d) => ser.get(d)));
+  if (!cols.length) {
+    return null;
+  }
+  const cell = ([, ser, text, color]) => {
+    const max = Math.max(...days.map((d) => ser.get(d)?.v ?? 0)) || 1;
+    return (d) => {
+      const v = ser.get(d)?.v;
+      if (v == null) {
+        return '—';
+      }
+      const bar = h('i');
+      bar.style.width = `${(v / max) * 100}%`;
+      return color ? h('div', {}, text(v), tint(h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), color)) : text(v);
+    };
+  };
+  const cells = cols.map(cell), t = table(['日期', ...cols.map(([n]) => n)], days.map((d) => [wd(d), ...cells.map((f) => f(d))]));
+  t.classList.add('week7');
+  return h('div', {}, h('p', { class: 'chart-title' }, '最近 7 天一覽（睡眠算在醒來那天；「—」是沒有紀錄）'), t);
 }
 
 // 睡眠範圍條：長條是一半的晚上，圓點是中位數；底軌固定 4～10 小時，超出時才放寬
@@ -1018,6 +1119,9 @@ function metricBody(m) {
   if (m.kind === 'sleep') {
     out.push(...sleepWeekdayCharts(ser, s, e));
   }
+  if (m.key === Q + 'StepCount') {
+    out.push(...hourlyCharts(m, ser, s, e));
+  }
   const fat = m.key === Q + 'BodyFatPercentage' ? S.firstLast(ser, s, e).last : null;
   if (fat) {
     out.push(h('p', { class: 'chart-title' }, `最近一次的體脂率（${fmtDay(fat.d)}）`),
@@ -1168,7 +1272,7 @@ function explorerMetrics() {
   if (sleep) {
     for (const [key, label, field] of [['bed', '入睡時間', 'start'], ['wake', '起床時間', 'end']]) {
       const trendSeries = new Map([...series(sleep)].filter(([, x]) => x[field] != null)
-        .map(([d, x]) => [d, { v: fromNoon(x[field], x.off) }]));
+        .map(([d, x]) => [d, { v: field === 'end' ? S.wakeMin(x) : fromNoon(x.start, x.off) }]));
       if (trendSeries.size) metrics.push({ key, label, kind: 'clock', trendSeries, dayMetric: sleep });
     }
   }

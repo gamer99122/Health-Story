@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr, thirds,splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, hourly, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr, thirds,splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -61,6 +61,21 @@ test('23:50 至 00:10 共 200 步，兩日各 100 並標記分攤', async () => 
   }
 });
 
+test('每小時步數：依重疊秒數分到各小時，重複只計一次，相加等於當日步數', async () => {
+  const a = rec('StepCount', 'W', '2026-06-01 08:30:00 +0800', '2026-06-01 10:00:00 +0800', 300);
+  const r = await one([a, a, rec('StepCount', 'W', '2026-06-01 18:00:00 +0800', '2026-06-01 18:00:00 +0800', 50),
+    rec('StepCount', 'W', '2026-06-01 23:50:00 +0800', '2026-06-02 00:10:00 +0800', 200)].join('\n'));
+  const s = cumSeries(r.cum[STEP]), d = parseDay('2026-06-01'), x = s.get(d);
+  assert.deepEqual([x.hours[8], x.hours[9], x.hours[10], x.hours[18], x.hours[23]].map(Math.round), [100, 200, 0, 50, 100]);
+  assert.equal(Math.round(x.hours.reduce((p, v) => p + v, 0)), x.v);
+  assert.equal(Math.round(s.get(d + 1).hours[0]), 100);
+  const h = hourly(s, d, d + 1); // 兩天平均
+  assert.equal(h.n, 2);
+  assert.equal(Math.round(h.hours[9]), 100);
+  assert.deepEqual(h.grid, Array(7).fill(null)); // 每個星期幾都不到 3 天
+  assert.equal(Math.round(hourly(s, d, d, 1).grid[0][9]), 200); // 2026-06-01 是週一
+});
+
 test('時區切換為 Asia/Taipei 時依 +08:00 分日', async () => {
   const body = rec('StepCount', 'iPhone', '2026-06-01 23:30:00 +0900', '2026-06-01 23:40:00 +0900', 50);
   assert.ok((await one(body)).cum[STEP][day('2026-06-01')]);
@@ -106,6 +121,9 @@ test('睡眠入睡／醒來時刻：一般夜晚算對，少數中斷夜不影�
   assert.equal(c(all.wakeRange[0]), '07:30'); // 中斷夜落在最低的 1/4 以外
   assert.equal(all.asleep, 510);
   assert.equal(sleepClock(s, d('02'), d('06'), (x) => x === d('04')).n, 1);
+  // 睡到中午 12:00 是最晚起床，不是最早
+  const noon = sleepSeries((await one([night('10', '11', '23:00', '12:00'), night('11', '12', '23:00', '07:00'), night('12', '13', '23:00', '08:00')].join('\n'))).sleep);
+  assert.equal(c(sleepClock(noon, d('11'), d('13')).wake), '08:00');
   assert.equal(median([1, 3, 2, 10]), 2.5);
   assert.equal(median([]), null);
   assert.equal(quantile([0, 10, 20, 30, 40], 0.25), 10);

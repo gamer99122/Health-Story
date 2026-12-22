@@ -21,9 +21,23 @@ export function cumSeries(days, choice = 'auto') {
       continue;
     }
     const excluded = names.filter((n) => n !== pick).reduce((s, n) => s + srcs[n].n, 0);
-    out.set(+d, { v: srcs[pick].sum, src: pick, excluded, dup: srcs[pick].dup, est: srcs[pick].est });
+    out.set(+d, { v: srcs[pick].sum, src: pick, excluded, dup: srcs[pick].dup, est: srcs[pick].est, hours: srcs[pick].hours });
   }
   return out;
+}
+
+// 一天 24 小時各自的平均（每小時相加＝日均），以及星期幾 × 小時的平均；某個星期幾的有效日少於 minN 就給 null
+export function hourly(series, start, end, minN = 3) {
+  const days = daysIn(series, start, end).filter(([, x]) => x.hours);
+  const mean = (list) => Array.from({ length: 24 }, (_, i) => list.reduce((a, [, x]) => a + x.hours[i], 0) / list.length);
+  return {
+    n: days.length,
+    hours: days.length ? mean(days) : null,
+    grid: Array.from({ length: 7 }, (_, w) => {
+      const list = days.filter(([d]) => weekday(d) === w);
+      return list.length >= minN ? mean(list) : null;
+    }),
+  };
 }
 
 // 睡眠：每晚擇實睡最長來源
@@ -278,7 +292,7 @@ export function sleepClock(series, start, end, keep = () => true) {
     const x = series.get(d);
     if (x?.start != null && keep(d)) {
       bed.push(fromNoon(x.start, x.off));
-      wake.push(fromNoon(x.end, x.off));
+      wake.push(wakeMin(x));
       asleep.push(x.asleep);
     }
   }
@@ -286,6 +300,8 @@ export function sleepClock(series, start, end, keep = () => true) {
   return { bed: median(bed), wake: median(wake), asleep: median(asleep), bedRange: q(bed), wakeRange: q(wake), n: bed.length };
 }
 export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
+// 醒來時刻：一晚到隔日中午為止，剛好睡到中午的是 1440，不是 0（否則會被當成最早起床）
+export const wakeMin = (x) => fromNoon(x.end, x.off) || 1440;
 
 // 期間內有紀錄的日子，由早到晚的 [日, 資料] 配對
 export function daysIn(series, start, end) {

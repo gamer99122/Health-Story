@@ -38,14 +38,33 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.on('error', (err) => {
-  console.error(err.code === 'EADDRINUSE' ? `Port ${port} is in use. Close the other server or pick another port.` : err.message);
-  process.exit(1);
+function openBrowser() {
+  if (!process.argv.includes('--no-open')) {
+    spawn('explorer.exe', [url], { detached: true, stdio: 'ignore' }).unref(); // default browser, no special flags
+  }
+}
+
+// Is this site already being served on the port? Matched by the page title in index.html.
+async function alreadyServing() {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    return (await res.text()).includes('<title>Apple \u5065\u5eb7\u5831\u8868</title>');
+  } catch {
+    return false;
+  }
+}
+
+server.on('error', async (err) => {
+  if (err.code === 'EADDRINUSE' && await alreadyServing()) {
+    console.log(`Already running at ${url}  Opening the browser.`);
+    openBrowser();
+    return;
+  }
+  console.error(err.code === 'EADDRINUSE' ? `Port ${port} is in use by another program. Close it or pick another port.` : err.message);
+  process.exitCode = 1; // not process.exit(): let the probe's socket close first
 });
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`Serving ${url}  (close this window or press Ctrl+C to stop)`);
-  if (!process.argv.includes('--no-open')) {
-    spawn('explorer.exe', [url], { detached: true, stdio: 'ignore' }).unref(); // default browser, no special flags
-  }
+  openBrowser();
 });

@@ -1,5 +1,5 @@
 // 白話故事：把統計結果寫成一般人看得懂的句子。不碰 DOM，可在 Node 測試。
-// 規格限制：只描述資料。不判斷好壞、不做因果推論、不拿醫學標準比較。
+// 規格限制：只描述資料。不做診斷、不判斷好壞、不做因果推論。可列出公開參考範圍並註明出處，但不據此下判定。
 const nf0 = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 const nfd = (d) => new Intl.NumberFormat('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const SAME_PCT = 3; // 相對變化小於 3% 視為「差不多」，全站一致
@@ -68,6 +68,53 @@ export const PLAIN = {
   MindfulSession: { name: '正念練習時間', about: '用正念或呼吸 App 練習的分鐘數。' },
 };
 
+// 「最近的狀態」三格：固定視窗的大數字與句子。各格 n 為有紀錄天數；紀錄太少時只列數字、不寫範圍與比較。
+// prev 為 null 代表比較期紀錄太少
+export function recentStories({ sleep: sl, activity: ac, heart: hr }) {
+  const out = [];
+  const against = (cur, prev, cmp, f, words) => (prev == null ? `${cmp}的紀錄太少，暫不比較` : versus(cur, prev, cmp, f, words));
+  if (sl) {
+    const text = [];
+    if (sl.n >= 14) {
+      text.push(`一半的晚上睡 ${hm(sl.range[0])}～${hm(sl.range[1])}，一般一晚${against(sl.med, sl.prev, '前 28 晚', hm)}。`);
+    }
+    if (sl.n) {
+      text.push(`通常 ${sl.bed} 左右睡、${sl.wake} 左右起床。`);
+    }
+    if (sl.n >= 14 && sl.bedSpan) {
+      text.push(`一半的晚上在 ${sl.bedSpan.from}～${sl.bedSpan.to} 之間睡著，前後相隔約 ${hm(sl.bedSpan.min)}。`);
+    }
+    out.push({ key: 'sleep', title: '睡眠（近 28 晚）', big: sl.n ? hm(sl.med) : '沒有紀錄', unit: sl.n ? '一般一晚（中位數）' : '', text, note: `有紀錄 ${sl.n}／28 晚` });
+  }
+  if (ac) {
+    const { exercise: ex, steps } = ac, text = [];
+    const min = (v) => `${nf0.format(v)} 分鐘`, step = (v) => `${nf0.format(v)} 步`;
+    if (ex?.n >= 4) {
+      text.push(`運動平均每天 ${min(ex.mean)}，${against(ex.mean, ex.prev, '之前 90 天平均', min)}。`);
+    }
+    if (steps?.n) {
+      text.push(`平均每天走 ${step(steps.mean)}${steps.n >= 4 ? '，' + against(steps.mean, steps.prev, '之前 90 天平均', step) : ''}。`);
+    }
+    const note = [ex && `運動有紀錄 ${ex.n}／7 天`, steps && `步數有紀錄 ${steps.n}／7 天`].filter(Boolean).join('｜');
+    const main = ex?.n ? [min(ex.total), '運動時間合計'] : steps?.n ? [step(steps.mean), '平均每天步數'] : ['沒有紀錄', ''];
+    out.push({ key: 'activity', title: '活動（近 7 天）', big: main[0], unit: main[1], text, note });
+  }
+  if (hr) {
+    const { rhr, hrv } = hr, text = [];
+    const beats = (v) => `${nf0.format(v)} 下`, ms = (v) => `${nf0.format(v)} 毫秒`;
+    if (rhr?.n >= 4) {
+      text.push(`安靜時的心跳${against(rhr.med, rhr.prev, '之前 90 天', beats, ['高', '低'])}。`);
+    }
+    if (hrv?.n) {
+      text.push(`心跳間隔變化（HRV）一般 ${ms(hrv.med)}${hrv.n >= 4 ? '，' + against(hrv.med, hrv.prev, '之前 90 天', ms, ['高', '低']) : ''}。`);
+    }
+    const note = [rhr && `心跳有紀錄 ${rhr.n}／7 天`, hrv && `HRV 有紀錄 ${hrv.n}／7 天`].filter(Boolean).join('｜');
+    const main = rhr?.n ? [beats(rhr.med), '安靜時每分鐘心跳（中位數）'] : hrv?.n ? [ms(hrv.med), 'HRV（中位數）'] : ['沒有紀錄', ''];
+    out.push({ key: 'heart', title: '心跳（近 7 天）', big: main[0], unit: main[1], text, note });
+  }
+  return out;
+}
+
 const few = (valid, days) => (valid < days / 2 ? `這段期間只有 ${valid} 天有紀錄。` : '');
 const join = (...parts) => parts.filter(Boolean).join('，');
 // 週末對平日的一句話；任一邊沒有資料就略過
@@ -103,7 +150,10 @@ export function buildStories(ctx) {
   if (sl?.valid) {
     const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.med)}`, versus(sl.med, sl.prev, cmp, hm)) + '。';
     const wk = weekendLine(sl.weekend, sl.weekday, hm, '週五、週六晚上一晚', '週五、週六晚上和其他晚上睡得差不多。');
-    out.push({ key: 'sleep', title: '睡眠', text: t + wk + few(sl.valid, days) });
+    // 時刻差（分鐘，正值＝週末較晚）；相差不到 5 分鐘視為差不多，相對百分比對時刻沒有意義
+    const shift = (v) => versus(v, 0, '平日', hm, ['晚', '早'], 5);
+    const late = sl.bedShift == null || sl.wakeShift == null ? '' : `週五、週六晚上的入睡時間${shift(sl.bedShift)}，隔天起床時間${shift(sl.wakeShift)}。`;
+    out.push({ key: 'sleep', title: '睡眠', text: t + wk + late + few(sl.valid, days) });
   }
   const wo = ctx.workouts;
   if (wo?.count) {

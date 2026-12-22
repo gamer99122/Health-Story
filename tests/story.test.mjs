@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStories, versus, hm, PLAIN, baselineSentence } from '../js/story.js';
+import { buildStories, recentStories, versus, hm, PLAIN, baselineSentence } from '../js/story.js';
 
 const base = { when: '今年', cmp: '去年同期', days: 100 };
 const steps = (v) => `${v} 步`;
@@ -74,6 +74,19 @@ test('週末對平日：睡眠與運動的句子，缺資料時略過', () => {
   }
 });
 
+test('作息：週末入睡與起床時刻差、入睡時刻的範圍', () => {
+  const line = (bedShift, wakeShift) => buildStories({ ...base, sleep: { valid: 90, med: 450, prev: 450, bed: '23:00', wake: '07:00', bedShift, wakeShift } })[0].text;
+  assert.match(line(70, 90), /週五、週六晚上的入睡時間比平日晚 1 小時 10 分，隔天起床時間比平日晚 1 小時 30 分。/);
+  assert.match(line(-20, 4), /入睡時間比平日早 20 分，隔天起床時間和平日差不多。/);
+  assert.doesNotMatch(line(null, null), /入睡時間/);
+  assert.doesNotMatch(line(70, 90) + line(-20, 4), BANNED);
+  const sleep = { n: 25, med: 400, prev: 400, range: [370, 425], bed: '23:20', wake: '06:50', bedSpan: { from: '23:05', to: '23:50', min: 45 } };
+  const text = (n) => recentStories({ sleep: { ...sleep, n } })[0].text.join('');
+  assert.match(text(25), /一半的晚上在 23:05～23:50 之間睡著，前後相隔約 45 分。/);
+  assert.doesNotMatch(text(5), /相隔/);
+  assert.doesNotMatch(text(25), BANNED);
+});
+
 test('近 90 天對過去一年平均：多、少、差不多、沒有資料，且不含判斷用語', () => {
   const f = (v) => `${v} 步`;
   const line = (cur, prev) => baselineSentence('平均每天步數', f(cur), versus(cur, prev, '過去一年平均', f));
@@ -87,7 +100,31 @@ test('近 90 天對過去一年平均：多、少、差不多、沒有資料，�
   }
 });
 
-const BANNED = /好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
+test('最近的狀態：三格句子、紀錄太少、沒有紀錄，且不含判斷用語', () => {
+  const sleep = { n: 25, med: 400, prev: 370, range: [370, 425], bed: '23:20', wake: '06:50' };
+  const exercise = { n: 7, total: 133, mean: 19, prev: 16 }, steps = { n: 7, mean: 7420, prev: 7400 };
+  const rhr = { n: 6, med: 63, prev: 60 }, hrv = { n: 6, med: 42, prev: null };
+  const full = recentStories({ sleep, activity: { exercise, steps }, heart: { rhr, hrv } });
+  const [a, b, c] = full;
+  assert.equal(a.big, '6 小時 40 分');
+  assert.equal(a.text[0], '一半的晚上睡 6 小時 10 分～7 小時 5 分，一般一晚比前 28 晚多 30 分。');
+  assert.equal(b.big, '133 分鐘');
+  assert.deepEqual(b.text, ['運動平均每天 19 分鐘，比之前 90 天平均多 3 分鐘。', '平均每天走 7,420 步，和之前 90 天平均差不多。']);
+  assert.equal(c.text[0], '安靜時的心跳比之前 90 天高 3 下。');
+  assert.match(c.text[1], /42 毫秒，之前 90 天的紀錄太少，暫不比較/);
+  // 紀錄太少：保留數字，不寫範圍與比較
+  const thin = recentStories({ sleep: { ...sleep, n: 5, range: null }, activity: { exercise: { ...exercise, n: 3 }, steps: null }, heart: { rhr: { ...rhr, n: 3 }, hrv: null } });
+  assert.deepEqual(thin.map((x) => x.text.length), [1, 0, 0]);
+  assert.equal(thin[2].big, '63 下');
+  // 近期沒有紀錄；完全沒有該類資料則整格略過
+  const none = recentStories({ sleep: { n: 0, med: null, prev: null, range: null }, activity: { exercise: null, steps: { n: 0, mean: null, prev: null } }, heart: null });
+  assert.deepEqual(none.map((x) => x.big), ['沒有紀錄', '沒有紀錄']);
+  for (const x of [...full, ...thin, ...none]) {
+    assert.doesNotMatch(x.title + x.big + x.unit + x.text.join('') + x.note, BANNED);
+  }
+});
+
+const BANNED =/好|差(?!不多)|不足|過多|正常|異常|健康|應該|建議|風險|危險|注意|越高|越低/;
 
 test('白話名稱與說明不含判斷用語', () => {
   for (const [k, v] of Object.entries(PLAIN)) {

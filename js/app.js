@@ -1,7 +1,7 @@
 // 主執行緒：畫面、期間比較、圖表。所有資料以 textContent 呈現，不使用 innerHTML。
 import { CATALOG, workoutName } from './core.js';
 import * as S from './stats.js';
-import { buildStories, versus, PLAIN, baselineSentence } from './story.js';
+import { buildStories, recentStories, versus, PLAIN, baselineSentence } from './story.js';
 import { fitWindow, trendBuckets } from './trend.js';
 import { $, h, sv, table, tint } from './dom.js';
 import { nf, dur, fmt, fmtDiff, fmtDay, fmtDayW, fmtRange, clock, fromNoon, localTime, md, wd } from './format.js';
@@ -80,6 +80,23 @@ function store(mode, fn) {
 const saveLast = (rec) => store('readwrite', (s) => s.put(rec, 'last'));
 const loadLast = () => store('readonly', (s) => s.get('last'));
 const forgetLast = () => store('readwrite', (s) => s.delete('last')).catch(() => {});
+// 使用者自己填的睡眠目標（小時）。換檔後保留，按「清除」才刪除；瀏覽器禁用儲存時只在本次有效
+const GOAL_KEY = 'health-report-sleep-goal';
+const validGoal = (v) => (v > 0 && v <= 24 ? v : null);
+let sleepGoal = null;
+try {
+  sleepGoal = validGoal(Number(localStorage.getItem(GOAL_KEY)));
+} catch { /* 儲存被禁用 */ }
+function setSleepGoal(v) {
+  sleepGoal = validGoal(v);
+  try {
+    if (sleepGoal) {
+      localStorage.setItem(GOAL_KEY, sleepGoal);
+    } else {
+      localStorage.removeItem(GOAL_KEY);
+    }
+  } catch { /* 儲存被禁用 */ }
+}
 
 function stopWorker() {
   if (worker) {
@@ -402,6 +419,22 @@ function spark(m, ser, s, e) {
 }
 
 
+// 睡眠目標：數字由使用者填，不預填；只更新結果文字，輸入框不重繪以保留焦點
+function sleepGoalBox(ser, s, e) {
+  const result = h('span', { role: 'status' });
+  const update = () => {
+    const g = sleepGoal ? S.goalDays(ser, s, e, sleepGoal * 60) : null;
+    result.textContent = !g ? '填入後會列出達到目標的晚數。' : g.valid ? `有紀錄的 ${g.valid} 晚裡，${g.met} 晚達到你設的目標，最長連續 ${g.longest} 晚。` : '這段期間沒有睡眠紀錄。';
+  };
+  const input = h('input', { type: 'number', min: 0, max: 24, step: 'any', value: sleepGoal, onchange: () => {
+    setSleepGoal(input.valueAsNumber);
+    input.value = sleepGoal ?? '';
+    update();
+  } });
+  update();
+  return h('p', { class: 'trend-goal' }, h('label', {}, '每晚睡眠目標 ', input, ' 小時'), '　', result);
+}
+
 // 睡眠頁簡單模式：作息範圍、最近每晚的睡眠時段、一晚的組成、平日與週末
 function sleepSimple(ser, s, e) {
   const all = S.sleepClock(ser, s, e);
@@ -688,6 +721,57 @@ function weekdayOverview(s, e) {
     h('p', { class: 'muted' }, '表中粗體標的是該列數字最大（靜止心率為最小）的那天，格子下方是該星期幾的資料天數。星期幾之間的差異不一定代表固定規律，天數越少越不可靠。'));
 }
 
+// 最近的狀態：固定視窗，截至資料最後一天，不跟期間選擇器走。比較期不含近期，避免自己跟自己比
+function recentPanel() {
+  const end = data.end;
+  const week = (ser) => {
+    if (!ser.size) {
+      return null;
+    }
+    const c = S.periodStats(ser, end - 6, end), p = S.periodStats(ser, end - 96, end - 7);
+    return { n: c.valid, total: c.total, mean: c.mean, med: c.med, prev: p.low ? null : p };
+  };
+  const pick = (w, k) => w && { ...w, prev: w.prev?.[k] ?? null };
+  const of = (key) => week(series(METRICS.get(Q + key)));
+
+  const slp = series(METRICS.get('sleep'));
+  let sleep = null;
+  if (slp.size) {
+    const c = S.periodStats(slp, end - 27, end), p = S.periodStats(slp, end - 55, end - 28), sc = S.sleepClock(slp, end - 27, end);
+    sleep = { n: c.valid, med: c.med, prev: p.low ? null : p.med, range: S.typicalRange(S.daysIn(slp, end - 27, end).map(([, x]) => x.v)), bed: sc.n ? clock(sc.bed) : '—', wake: sc.n ? clock(sc.wake) : '—', bedSpan: sc.n ? { from: clock(sc.bedRange[0]), to: clock(sc.bedRange[1]), min: sc.bedRange[1] - sc.bedRange[0] } : null };
+  }
+  // 活動圓圈每天都有一筆，沒運動的日子記為 0；AppleExerciseTime 沒運動就沒有紀錄，會把平均拉高，所以只當備援
+  const ringEx = new Map(Object.entries(data.rings).filter(([, x]) => x.exercise != null && x.exerciseGoal > 0).map(([d, x]) => [+d, { v: x.exercise }]));
+  const exercise = pick(ringEx.size ? week(ringEx) : of('AppleExerciseTime'), 'mean'), steps = pick(of('StepCount'), 'mean');
+  const rhr = pick(of('RestingHeartRate'), 'med'), hrv = pick(of('HeartRateVariabilitySDNN'), 'med');
+  const items = recentStories({ sleep, activity: exercise || steps ? { exercise, steps } : null, heart: rhr || hrv ? { rhr, hrv } : null });
+  if (!items.length) {
+    return null;
+  }
+  return h('section', { 'aria-labelledby': 'h-recent' },
+    h('h3', { id: 'h-recent' }, `最近的狀態（資料到 ${fmtDay(end)}）`),
+    h('p', { class: 'about' }, '固定看最近幾天，不受上方期間影響。'),
+    h('div', { class: 'dash recent' }, items.map((x) => h('section', { class: 'tile' },
+      h('h3', {}, x.title),
+      h('div', { class: 'big' }, x.big, x.unit ? h('small', {}, x.unit) : null),
+      x.key === 'sleep' && sleep.n >= 14 ? sleepRange(sleep) : null,
+      x.text.map((t) => h('p', { class: 'story-text' }, t)),
+      // 公開參考範圍：只並列數字與出處，不判定使用者的數字
+      x.key === 'sleep' ? h('p', { class: 'about' }, '一般建議：18～64 歲 7～9 小時，65 歲以上 7～8 小時（美國國家睡眠基金會）') : null,
+      h('p', { class: 'about' }, x.note),
+      h('button', { type: 'button', class: 'link', onclick: () => openTab(x.key) }, '看更多 →')))));
+}
+
+// 睡眠範圍條：長條是一半的晚上，圓點是中位數；底軌固定 4～10 小時，超出時才放寬
+function sleepRange({ med, range: [q1, q3] }) {
+  const lo = Math.min(4, Math.floor(q1 / 60)), hi = Math.max(10, Math.ceil(q3 / 60)), pct = (v) => ((v / 60 - lo) / (hi - lo)) * 100;
+  const bar = h('i'), dot = h('b');
+  bar.style.left = `${pct(q1)}%`;
+  bar.style.width = `${Math.max(1, pct(q3) - pct(q1))}%`;
+  dot.style.left = `${pct(med)}%`;
+  return tint(h('div', { class: 'drow', 'aria-hidden': 'true' }, h('span', {}, `${lo} 小時`), h('div', { class: 'dtrack range' }, bar, dot), h('span', {}, `${hi} 小時`)), METRICS.get('sleep').color);
+}
+
 function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
@@ -722,7 +806,7 @@ function storyPanel() {
   if (slp) {
     const sc = S.sleepClock(slp.ser, s, e);
     const wk = S.sleepWeekSplit(slp.ser, s, e); // 與睡眠頁同一規則：兩邊都至少 3 晚才比較
-    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk?.weekday.asleep ?? null, weekend: wk?.weekend.asleep ?? null };
+    ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk?.weekday.asleep ?? null, weekend: wk?.weekend.asleep ?? null, bedShift: wk ? wk.weekend.bed - wk.weekday.bed : null, wakeShift: wk ? wk.weekend.wake - wk.weekday.wake : null };
     charts.sleep = tint(barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
     links.sleep = 'sleep';
   }
@@ -780,6 +864,7 @@ function storyPanel() {
 
   const stories = buildStories(ctx);
   return [
+    recentPanel(),
     h('p', { class: 'story-intro' }, `${ctx.when}（${fmtRange([s, e])}）的重點整理。內容只描述你的紀錄，不是醫療判斷。`),
     stories.length
       ? h('div', { class: 'stories' }, stories.map((x) => h('section', { class: 'story' },
@@ -902,6 +987,9 @@ function metricBody(m) {
   }
   out.push(h('div', { class: 'stats pro' }, items));
 
+  if (m.kind === 'sleep') {
+    out.push(sleepGoalBox(ser, s, e));
+  }
   out.push(trendExplorer([m]));
   out.push(h('div', { class: 'simple-only' },
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.tab) ? metricDetails(m, ser, s, e) : [])));
@@ -935,7 +1023,7 @@ function formula(m) {
   const common = '期間值以有紀錄日計算，無紀錄不補零；週／月為該區間有紀錄日的平均。';
   switch (m.kind) {
     case 'sleep':
-      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。檔案無睡眠目標，不顯示達成率。';
+      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。檔案無睡眠目標，達標晚數依你自己填的目標計算（實睡達到或超過目標的晚數）。';
     case 'sum':
     case 'dur':
       return `口徑：單位 ${m.unit}。每日值＝當日採用來源的${m.kind === 'dur' ? '紀錄時長' : '紀錄'}合計（重複只計一次，跨日紀錄依重疊秒數分攤並標記估算）。${common}7 日移動平均取含當日最近 7 個日曆日，至少 4 天有值。結果可能與 Apple「健康」不同（例如交替配戴多個裝置）。`;
@@ -2035,7 +2123,10 @@ $('file').onchange = () => {
   }
 };
 $('cancelBtn').onclick = () => clearAll('已取消匯入');
-$('clearBtn').onclick = () => clearAll('已清除報表。共用電腦請關閉此分頁。');
+$('clearBtn').onclick = () => {
+  setSleepGoal(null);
+  clearAll('已清除報表。共用電腦請關閉此分頁。');
+};
 $('tz').onchange = () => {
   if (!file) {
     $('tz').value = st.tz;

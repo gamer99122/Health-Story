@@ -53,6 +53,6 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - **XSS**：檔案內容（例如來源名稱）一律用 `textContent`／`h()` 輸出，不使用 `innerHTML`。
 - **XML 安全**：略過內嵌 DTD，不展開外部或自訂實體；不把整個檔案轉成字串，也不載入 DOM。
 - **記憶體**：大檔（1.2 GB XML）的分頁記憶體峰值要低於 1 GB。解壓緩衝用完立即釋放，長期保存的字串要複製成獨立字串。
-- **用語**（規格限制，`tests/story.test.mjs` 會檢查）：只描述資料，不判斷好壞、不做因果推論、不給建議、不拿醫學標準比較。
+- **用語**（規格限制，`tests/story.test.mjs` 會檢查）：只描述資料，不做診斷、不判斷好壞、不做因果推論、不給治療建議。可列出公開參考範圍並註明出處（例如成人睡眠 7～9 小時），但不據此判定使用者的數字。
 - **提供檔案**：專案不做 IIS 部署（已移除 `web.config`、`deploy.ps1`），只在本機以 `start.bat`／`serve.ps1` 提供。新增網站檔案時放在 `index.html`、`css/`、`js/`，並確認 `local-server.mjs` 的 `allowed` 規則與 `serve.ps1` 的副檔名清單能提供該檔案。
 - 不得提交真實健康 ZIP／XML 或截圖（`.gitignore` 已排除 `*.zip`、`*.xml`），測試只用合成資料。

@@ -169,6 +169,9 @@ body:not(.simple) .simple-only { display: none !important; }
 .about { color: var(--ink2); margin: 0 0 4px; font-size: .92rem; }
 .lead { margin: 4px 0 10px; }
 /* 重點故事 */
+.dash.recent { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 800px) { .dash.recent { grid-template-columns: 1fr; } }
+.recent .drow { grid-template-columns: max-content 1fr max-content; font-size: .78rem; color: var(--ink2); }
 .story-intro { color: var(--ink2); margin: 16px 0 4px; }
 .stories { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; align-items: start; }
 @media (max-width: 800px) { .stories { grid-template-columns: 1fr; } }

@@ -552,20 +552,20 @@ export function workoutStreaks(days, start, end) {
   return { active, days: end - start + 1, longestRun, runEnd, longestGap };
 }
 
-// 皮爾森相關係數（只描述兩者是否一起變動，不代表因果）；樣本少於 minN 或任一邊完全沒變化時回傳 null
-export function pearson(pairs, minN = 10) {
-  const n = pairs.length;
-  if (n < minN) {
+// 把 [x, y] 依 x 由低到高分成約三等份，回傳各組 x 的範圍、天數與 y 的中位數。
+// 相同的 x 一定在同一組，所以可能只剩兩組；少於兩組或任一組少於 minN 天就回傳 null
+export function thirds(pairs, minN = 5) {
+  const xs = pairs.map(([x]) => x).sort((a, b) => a - b);
+  const q1 = xs[Math.floor(xs.length / 3)], q2 = xs[Math.floor((xs.length * 2) / 3)];
+  const groups = [[], [], []];
+  for (const p of pairs) {
+    groups[p[0] < q1 ? 0 : p[0] < q2 ? 1 : 2].push(p);
+  }
+  const used = groups.filter((g) => g.length);
+  if (used.length < 2 || used.some((g) => g.length < minN)) {
     return null;
   }
-  const mx = pairs.reduce((a, [x]) => a + x, 0) / n, my = pairs.reduce((a, [, y]) => a + y, 0) / n;
-  let sxy = 0, sxx = 0, syy = 0;
-  for (const [x, y] of pairs) {
-    sxy += (x - mx) * (y - my);
-    sxx += (x - mx) ** 2;
-    syy += (y - my) ** 2;
-  }
-  return sxx > 0 && syy > 0 ? { n, r: sxy / Math.sqrt(sxx * syy) } : null;
+  return used.map((g) => ({ lo: Math.min(...g.map(([x]) => x)), hi: Math.max(...g.map(([x]) => x)), n: g.length, med: median(g.map(([, y]) => y)) }));
 }
 
 // 期間內依「該天是否屬於某集合」把序列分兩組（a：屬於、b：不屬於），各回傳筆數與中位數；lag 為取值要往後平移幾天

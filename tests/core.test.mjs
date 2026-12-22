@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr,pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr, thirds,splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -416,12 +416,13 @@ test('運動規律與每週配速', () => {
   assert.equal(p[0].n, 2);
 });
 
-test('相關係數、分組中位數與名次', () => {
-  const line = Array.from({ length: 12 }, (_, i) => [i, 2 * i + 1]);
-  assert.ok(Math.abs(pearson(line).r - 1) < 1e-9);
-  assert.ok(Math.abs(pearson(line.map(([x, y]) => [x, -y])).r + 1) < 1e-9);
-  assert.equal(pearson(line.slice(0, 5)), null); // 樣本太少
-  assert.equal(pearson(line.map(([x]) => [x, 3])), null); // 一邊完全沒變化
+test('高低分組、運動日分組中位數與名次', () => {
+  const line = Array.from({ length: 15 }, (_, i) => [i, 2 * i]);
+  assert.deepEqual(thirds(line), [{ lo: 0, hi: 4, n: 5, med: 4 }, { lo: 5, hi: 9, n: 5, med: 14 }, { lo: 10, hi: 14, n: 5, med: 24 }]);
+  assert.equal(thirds(line.slice(0, 14)), null); // 有一組不到 5 天
+  assert.equal(thirds([]), null);
+  assert.equal(thirds(line.map(([, y]) => [3, y])), null); // 第一項完全沒變化
+  assert.deepEqual(thirds(line.map(([x, y]) => [x < 6 ? 1 : 2, y])).map((g) => [g.lo, g.hi, g.n]), [[1, 1, 6], [2, 2, 9]]); // 相同的值不拆開
   const ser = new Map([[1, { v: 10 }], [2, { v: 20 }], [3, { v: 30 }], [4, { v: 50 }]]);
   // 集合＝第 1、3 天，取隔天的值：第 1 天→20、第 3 天→50 歸 a；第 2 天→30 歸 b
   const g = splitMedians(ser, 1, 3, (d) => d === 1 || d === 3, 1);

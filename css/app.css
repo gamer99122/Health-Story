@@ -299,7 +299,10 @@ main { padding: 8px 24px 48px; }
 
 /* 控制項 */
 select, input[type="date"] { border-radius: 10px; }
-button:hover:not(:disabled):not(.card):not(.link) { background: color-mix(in srgb, var(--fill) 70%, var(--ink2) 30%); }
+/* 觸控點過後 :hover 會一直留著，只給有滑鼠的裝置；選取中的按鈕字色相反，不套用 */
+@media (hover: hover) {
+  button:hover:not(:disabled, [aria-selected="true"], [aria-pressed="true"]):not(.card):not(.link) { background: color-mix(in srgb, var(--fill) 70%, var(--ink2) 30%); }
+}
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
 button[aria-pressed="true"], #modeBtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 button.link { background: none; color: var(--accent); text-decoration: none; padding: 0; }
@@ -312,7 +315,7 @@ button.link:hover { text-decoration: underline; background: none; }
 /* 窄螢幕標題列會折成多行，只固定頁籤，留空間給內容 */
 @media (max-width: 800px) { .top { position: static; } .tabs { top: 0; } }
 .tabs button { border: 0; border-radius: 999px; padding: 6px 16px; color: var(--ink2); background: none; }
-.tabs button:hover { background: var(--fill); color: var(--ink); }
+@media (hover: hover) { .tabs button:hover { background: var(--fill); color: var(--ink); } }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); font-weight: 600; }
 
 /* 期間：白卡＋分段控制 */
@@ -420,7 +423,7 @@ button.link::after { content: ""; position: absolute; inset: -10px -8px; }
 @media (max-width: 600px) {
   /* 期間：七個快選排成一行，起迄並排，下拉選單各佔一行 */
   .period { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px 12px; padding: 12px; }
-  .period .quick, .period label:has(select) { grid-column: 1 / -1; }
+  .period .quick, .period label:has(select), #cmpCustomWrap { grid-column: 1 / -1; }
   .quick { flex-wrap: nowrap; }
   .quick button { flex: auto; padding: 4px 2px; font-size: .82rem; white-space: nowrap; }
   .period input, .period select { flex: 1; min-width: 0; padding-inline: 10px; }
@@ -450,7 +453,7 @@ button.link::after { content: ""; position: absolute; inset: -10px -8px; }
   .card .v { grid-area: 2 / 1 / auto / -1; font-size: 1.4rem; }
   .card .k { grid-area: 1 / 1; }
   .gauge { grid-area: 1 / 2; width: 40px; height: 40px; }
-  .gauge .center { font-size: 20px; }
+  .gauge .center { font-size: 18px; }
 }
 /* 矮螢幕（例如 iPhone SE）：年度回顧再收緊一些 */
 @media (max-width: 600px) and (max-height: 700px) {
@@ -470,4 +473,7 @@ button.link::after { content: ""; position: absolute; inset: -10px -8px; }
   .year-rows b { font-size: 1.15rem; }
   .year-facts { gap: 8px; }
   .year-facts > div { padding: 10px 12px; }
+  .year-grid span { line-height: 1.25; }
+  .year-grid + .muted { margin: 8px 0 0; font-size: .8rem; }
+  .year-page .rings:not(.donut) { width: 170px; height: 170px; }
 }

@@ -216,7 +216,9 @@ const cmpRange = () => S.compareRange(st.cmp, st.range[0], st.range[1], st.cmpSt
 function rowStats(m) {
   const ser = series(m), [s, e] = st.range, cr = cmpRange();
   const cur = S.periodStats(ser, s, e), prev = cr ? S.periodStats(ser, cr[0], cr[1]) : null;
-  return { m, ser, cur, prev, cr, c: S.compare(pval(m, cur), prev ? pval(m, prev) : null, m.percent), low: isLow(m, cur) || (prev && isLow(m, prev)) };
+  // 有效天數不到一半的是哪一期（沒有則為空字串）
+  const short = [isLow(m, cur) && '本期', prev && isLow(m, prev) && cmpName().slice(1)].filter(Boolean).join('與');
+  return { m, ser, cur, prev, cr, c: S.compare(pval(m, cur), prev ? pval(m, prev) : null, m.percent), low: short && `⚠ ${short}資料不足` };
 }
 
 function initReport() {
@@ -376,7 +378,7 @@ function renderOverview() {
   $('cmpTable').replaceChildren(
     h('thead', {}, h('tr', {}, head.map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', {}, rows.map(({ m, cur, prev, c, low }) => {
-      const warn = low ? ' ⚠ 資料不足' : '';
+      const warn = low ? ` ${low}` : '';
       return h('tr', {},
         h('th', { scope: 'row' }, m.label),
         h('td', {}, fmt(m, pval(m, cur))),
@@ -394,7 +396,7 @@ function renderOverview() {
       h('div', { class: 'd pro' }, cr ? `${cmpName()} ${fmtDiff(m, c)}` : '未比較'),
       cr ? h('div', { class: 'd simple-only' }, plainVersus(m, pval(m, cur), prev?.valid ? pval(m, prev) : null)) : null,
       spark(m, ser, s, e),
-      h('div', { class: 'n muted' }, n + (low ? '，⚠ 資料不足' : '')),
+      h('div', { class: 'n muted' }, n + (low ? `，${low}` : '')),
     ), m.color);
   }));
   if (!rows.length) {
@@ -1008,7 +1010,7 @@ function metricBody(m) {
     }
   }
   if (cr) {
-    items.push(stat(`前期 ${fmtRange(cr)}`, `${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}${low ? '，⚠ 資料不足' : ''}`));
+    items.push(stat(`前期 ${fmtRange(cr)}`, `${fmt(m, pval(m, prev))}，${fmtDiff(m, c)}${low ? `，${low}` : ''}`));
   }
   out.push(h('div', { class: 'stats pro' }, items));
 

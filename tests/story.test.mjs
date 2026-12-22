@@ -9,6 +9,9 @@ test('比較措辭：多、少、差不多、沒有資料', () => {
   assert.equal(versus(5000, 4000, '去年同期', steps), '比去年同期多 1000 步');
   assert.equal(versus(4000, 5000, '去年同期', steps), '比去年同期少 1000 步');
   assert.equal(versus(5050, 5000, '去年同期', steps), '和去年同期差不多');
+  const times = (v) => `${v.toFixed(1)} 次`;
+  assert.equal(versus(0.27, 0.29, '平日', times), '和平日差不多'); // 差 7%，但寫出來是 0.0 次
+  assert.equal(versus(0.2, 0.3, '平日', times), '比平日少 0.1 次');
   assert.equal(versus(5000, null, '去年同期', steps), '去年同期沒有資料可比較');
   assert.equal(versus(5000, 4000, null, steps), '');
   assert.equal(versus(65, 60, '去年同期', (v) => `${v} 下`, ['高', '低']), '比去年同期高 5 下');

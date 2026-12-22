@@ -20,10 +20,12 @@ export function versus(cur, prev, cmp, fmtAbs, words = ['多', '少'], abs = nul
   }
   const rel = prev ? ((cur - prev) / Math.abs(prev)) * 100 : null;
   const same = abs != null ? Math.abs(cur - prev) < abs : rel != null && Math.abs(rel) < SAME_PCT;
-  if (cur === prev || same) {
+  const diff = fmtAbs(Math.abs(cur - prev));
+  // 差距四捨五入後是 0 也算差不多，避免寫出「少 0.0 次」
+  if (same || diff === fmtAbs(0)) {
     return `和${cmp}差不多`;
   }
-  return `比${cmp}${cur > prev ? words[0] : words[1]} ${fmtAbs(Math.abs(cur - prev))}`;
+  return `比${cmp}${cur > prev ? words[0] : words[1]} ${diff}`;
 }
 
 // 「近 90 天和過去一年平均比」的單行句子；vs 為 versus() 的輸出（可能為空）

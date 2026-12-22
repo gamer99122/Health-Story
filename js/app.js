@@ -88,23 +88,10 @@ function store(mode, fn) {
 const saveLast = (rec) => store('readwrite', (s) => s.put(rec, 'last'));
 const loadLast = () => store('readonly', (s) => s.get('last'));
 const forgetLast = () => store('readwrite', (s) => s.delete('last')).catch(() => {});
-// 使用者自己填的睡眠目標（小時）。換檔後保留，按「清除」才刪除；瀏覽器禁用儲存時只在本次有效
-const GOAL_KEY = 'health-report-sleep-goal';
-const validGoal = (v) => (v > 0 && v <= 24 ? v : null);
-let sleepGoal = null;
+// 睡眠目標功能已移除：清掉舊版留在瀏覽器裡的值
 try {
-  sleepGoal = validGoal(Number(localStorage.getItem(GOAL_KEY)));
+  localStorage.removeItem('health-report-sleep-goal');
 } catch { /* 儲存被禁用 */ }
-function setSleepGoal(v) {
-  sleepGoal = validGoal(v);
-  try {
-    if (sleepGoal) {
-      localStorage.setItem(GOAL_KEY, sleepGoal);
-    } else {
-      localStorage.removeItem(GOAL_KEY);
-    }
-  } catch { /* 儲存被禁用 */ }
-}
 
 function stopWorker() {
   if (worker) {
@@ -432,22 +419,6 @@ function spark(m, ser, s, e) {
   return svg;
 }
 
-
-// 睡眠目標：數字由使用者填，不預填；只更新結果文字，輸入框不重繪以保留焦點
-function sleepGoalBox(ser, s, e) {
-  const result = h('span', { role: 'status' });
-  const update = () => {
-    const g = sleepGoal ? S.goalDays(ser, s, e, sleepGoal * 60) : null;
-    result.textContent = !g ? '填入後會列出達到目標的晚數。' : g.valid ? `有紀錄的 ${g.valid} 晚裡，${g.met} 晚達到你設的目標，最長連續 ${g.longest} 晚。` : '這段期間沒有睡眠紀錄。';
-  };
-  const input = h('input', { type: 'number', min: 0, max: 24, step: 'any', value: sleepGoal, onchange: () => {
-    setSleepGoal(input.valueAsNumber);
-    input.value = sleepGoal ?? '';
-    update();
-  } });
-  update();
-  return h('p', { class: 'trend-goal' }, h('label', {}, '每晚睡眠目標 ', input, ' 小時'), '　', result);
-}
 
 // 睡眠頁簡單模式：作息範圍、最近每晚的睡眠時段、一晚的組成、平日與週末
 function sleepSimple(ser, s, e) {
@@ -1033,9 +1004,6 @@ function metricBody(m) {
   }
   out.push(h('div', { class: 'stats pro' }, items));
 
-  if (m.kind === 'sleep') {
-    out.push(sleepGoalBox(ser, s, e));
-  }
   out.push(trendExplorer([m]));
   if (m.kind === 'sleep') {
     out.push(...sleepWeekdayCharts(ser, s, e));
@@ -1072,7 +1040,7 @@ function formula(m) {
   const common = '期間值以有紀錄日計算，無紀錄不補零；週／月為該區間有紀錄日的平均。';
   switch (m.kind) {
     case 'sleep':
-      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。檔案無睡眠目標，達標晚數依你自己填的目標計算（實睡達到或超過目標的晚數）。';
+      return '口徑：一晚＝當地中午至隔日中午，以結束日標示。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。';
     case 'sum':
     case 'dur':
       return `口徑：單位 ${m.unit}。每日值＝當日採用來源的${m.kind === 'dur' ? '紀錄時長' : '紀錄'}合計（重複只計一次，跨日紀錄依重疊秒數分攤並標記估算）。${common}7 日移動平均取含當日最近 7 個日曆日，至少 4 天有值。結果可能與 Apple「健康」不同（例如交替配戴多個裝置）。`;
@@ -2176,7 +2144,6 @@ $('file').onchange = () => {
 };
 $('cancelBtn').onclick = () => clearAll('已取消匯入');
 $('clearBtn').onclick = () => {
-  setSleepGoal(null);
   clearAll('已清除報表。共用電腦請關閉此分頁。');
 };
 $('tz').onchange = () => {

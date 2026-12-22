@@ -10,35 +10,43 @@ import { bindWorkouts, workoutsPanel } from './workouts.js';
 
 // ---------- 指標與頁籤 ----------
 const Q = 'HKQuantityTypeIdentifier', C = 'HKCategoryTypeIdentifier', SLEEP_TYPE = C + 'SleepAnalysis';
-const TABS = [
-  ['story', '重點故事'],
-  ['overview', '總覽'],
-  ['explore', '趨勢與比較'],
-  ['calendar', '健康日曆'],
-  ['activity', '活動', ['StepCount', 'DistanceWalkingRunning', 'DistanceCycling', 'FlightsClimbed', 'ActiveEnergyBurned', 'BasalEnergyBurned', 'AppleExerciseTime', 'AppleStandTime'].map((x) => Q + x)],
-  ['rings', '活動圓圈'],
-  ['workouts', '運動'],
+// 群組：指標的分類，決定顏色與明細內容；一個頁籤可放多個群組，頁內以小標題分段
+const GROUPS = [
+  ['activity', '每日活動', ['StepCount', 'DistanceWalkingRunning', 'DistanceCycling', 'FlightsClimbed', 'ActiveEnergyBurned', 'BasalEnergyBurned', 'AppleExerciseTime', 'AppleStandTime'].map((x) => Q + x)],
+  ['rings', '活動圓圈', []], // 不是單一指標，由 ringsPanel() 繪製
   ['sleep', '睡眠', ['sleep']],
   ['heart', '心臟', [...['HeartRate', 'RestingHeartRate', 'WalkingHeartRateAverage', 'HeartRateRecoveryOneMinute', 'HeartRateVariabilitySDNN', 'AtrialFibrillationBurden'].map((x) => Q + x), ...['HighHeartRateEvent', 'LowHeartRateEvent', 'IrregularHeartRhythmEvent'].map((x) => C + x)]],
   ['resp', '呼吸與體能', [...['OxygenSaturation', 'RespiratoryRate', 'VO2Max', 'AppleSleepingBreathingDisturbances', 'AppleSleepingWristTemperature', 'SixMinuteWalkTestDistance'].map((x) => Q + x), C + 'LowCardioFitnessEvent']],
   ['body', '身體組成', ['Height', 'BodyMass', 'BodyMassIndex', 'BodyFatPercentage', 'LeanBodyMass'].map((x) => Q + x)],
   ['gait', '步態與跑姿', ['WalkingSpeed', 'WalkingStepLength', 'WalkingDoubleSupportPercentage', 'WalkingAsymmetryPercentage', 'AppleWalkingSteadiness', 'StairAscentSpeed', 'StairDescentSpeed', 'RunningSpeed', 'RunningStrideLength', 'RunningVerticalOscillation', 'RunningGroundContactTime', 'RunningPower'].map((x) => Q + x)],
   ['life', '生活與環境', [Q + 'DietaryWater', C + 'MindfulSession', Q + 'TimeInDaylight', Q + 'EnvironmentalAudioExposure', Q + 'HeadphoneAudioExposure', C + 'AudioExposureEvent', C + 'EnvironmentalAudioExposureEvent', C + 'HeadphoneAudioExposureEvent']],
+];
+const TABS = [
+  ['story', '重點故事'],
+  ['overview', '總覽'],
+  ['explore', '趨勢與比較'],
+  ['calendar', '健康日曆'],
+  ['activity', '活動', ['activity', 'rings']],
+  ['workouts', '運動'],
+  ['sleep', '睡眠', ['sleep']],
+  ['heart', '心肺', ['heart', 'resp']],
+  ['body', '身體與生活', ['body', 'gait', 'life']],
   ['all', '所有指標'],
 ];
-// 指標顏色（顏色跟著指標，不依排名）。總覽八項各自固定，其餘在同一頁籤內依序輪流。
+// 指標顏色（顏色跟著指標，不依排名）。總覽八項各自固定，其餘在同一群組內依序輪流。
 const SLOTS = ['s1', 's3', 's2', 's7', 's6', 's5', 's4', 's8'];
 const COLOR_FIX = {
   [Q + 'StepCount']: 's1', [Q + 'ActiveEnergyBurned']: 's8', [Q + 'AppleExerciseTime']: 's6', sleep: 's7',
   [Q + 'RestingHeartRate']: 's5', [Q + 'HeartRateVariabilitySDNN']: 's2', [Q + 'BodyMass']: 's4', [Q + 'VO2Max']: 's3', [Q + 'HeartRate']: 's8',
 };
 const METRICS = new Map();
-for (const [tab, , types = []] of TABS) {
+for (const [group, , types] of GROUPS) {
+  const tab = TABS.find((t) => t[2]?.includes(group))[0];
   for (const [i, type] of types.entries()) {
     const def = type === 'sleep' ? { name: '睡眠', kind: 'sleep', unit: '', digits: 0 } : CATALOG[type];
     const k = def.kind;
     const label = k === 'sleep' ? '每晚睡眠' : k === 'sum' || k === 'dur' ? '日均' + def.name : k === 'event' ? def.name + '（次數）' : k === 'max' ? def.name + '（每日最高）' : def.name;
-    METRICS.set(type, { ...def, key: type, type, tab, label, color: `var(--${COLOR_FIX[type] ?? SLOTS[i % SLOTS.length]})` });
+    METRICS.set(type, { ...def, key: type, type, tab, group, label, color: `var(--${COLOR_FIX[type] ?? SLOTS[i % SLOTS.length]})` });
   }
 }
 const OVERVIEW = [Q + 'StepCount', Q + 'ActiveEnergyBurned', Q + 'AppleExerciseTime', 'sleep', Q + 'RestingHeartRate', Q + 'HeartRateVariabilitySDNN', Q + 'BodyMass', Q + 'VO2Max'].map((k) => METRICS.get(k));
@@ -259,8 +267,8 @@ function initReport() {
     st.metric = avail[0]?.key;
   }
   // 依檔案內容啟用頁籤
-  const tabOn = { story: true, overview: true, explore: Number.isFinite(first), calendar: Number.isFinite(first), all: true, rings: Object.keys(data.rings).length > 0, workouts: data.workouts.length > 0 };
-  $('tabs').append(...TABS.filter(([k, , types]) => tabOn[k] || types?.some((t) => hasData(METRICS.get(t)))).map(([k, label]) =>
+  const tabOn = { story: true, overview: true, explore: Number.isFinite(first), calendar: Number.isFinite(first), all: true, activity: Object.keys(data.rings).length > 0, workouts: data.workouts.length > 0 };
+  $('tabs').append(...TABS.filter(([k]) => tabOn[k] || [...METRICS.values()].some((m) => m.tab === k && hasData(m))).map(([k, label]) =>
     h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'data-tab': k, class: k === 'all' ? 'pro' : null, onclick: () => openTab(k) }, label)));
   if (!$('tab-' + st.tab)) {
     st.tab = 'story';
@@ -289,9 +297,15 @@ function setQuick(k, silent) {
 function openTab(k, focusKey) {
   st.tab = k;
   render();
-  const target = focusKey ? document.getElementById('m-' + focusKey) : $('tab-' + k);
-  target?.scrollIntoView({ behavior: 'smooth' });
-  (focusKey ? target?.querySelector('h3') : $('tab-' + k))?.focus();
+  $('tab-' + k)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // 頁籤列橫向捲到目前頁籤
+  if (focusKey) {
+    const target = document.getElementById('m-' + focusKey);
+    target?.scrollIntoView({ behavior: 'smooth' });
+    target?.querySelector('h2, h3')?.focus({ preventScroll: true }); // 否則會打斷上一行的捲動
+  } else {
+    $('tab-' + k)?.focus({ preventScroll: true });
+    scrollTo({ top: 0, behavior: 'smooth' }); // 頁籤置頂後永遠在畫面內，要自己捲回新頁籤的開頭
+  }
 }
 
 // ---------- 主繪製 ----------
@@ -321,8 +335,8 @@ function render() {
   if (st.tab === 'overview') {
     renderOverview();
   } else {
-    const fn = { story: storyPanel, explore: explorePanel, calendar: calendarPanel, rings: ringsPanel, workouts: () => workoutsPanel(data), all: allPanel }[st.tab];
-    $('panel').replaceChildren(...(fn ? fn() : metricsPanel(st.tab)));
+    const fn = { story: storyPanel, explore: explorePanel, calendar: calendarPanel, workouts: () => workoutsPanel(data), all: allPanel }[st.tab];
+    $('panel').replaceChildren(...(fn ? fn() : groupsPanel(st.tab)));
   }
 }
 
@@ -619,13 +633,13 @@ function sleepBar(bed, wake) {
 
 function dashTiles(s, e, cr) {
   const out = [];
-  const go = (tab, text) => h('button', { type: 'button', class: 'link', onclick: () => openTab(tab) }, text);
+  const go = (tab, text, focusKey) => h('button', { type: 'button', class: 'link', onclick: () => openTab(tab, focusKey) }, text);
   if (Object.keys(data.rings).length) {
     const r = S.ringStats(data.rings, s, e);
     out.push(h('section', { class: 'tile' }, h('h3', {}, '活動圓圈達標'),
       h('div', { class: 'big' }, r.all[1] ? `${r.all[0]} 天` : '無完整資料', h('small', {}, r.all[1] ? ` 三圈全達／${r.all[1]} 天` : '')),
       meter('活動', r.move, 'var(--s8)'), meter('運動', r.exercise, 'var(--s3)'), meter('站立', r.stand, 'var(--s1)'),
-      go('rings', '看活動圓圈 →')));
+      go('activity', '看活動圓圈 →', 'rings')));
   }
   if (data.workouts.length) {
     const inR = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b);
@@ -859,7 +873,7 @@ function storyPanel() {
     const rs = ringsSimple(s, e);
     ctx.rings = rs.ctx;
     charts.rings = rs.chart;
-    links.rings = 'rings';
+    links.rings = 'activity';
   }
 
   const stories = buildStories(ctx);
@@ -871,7 +885,7 @@ function storyPanel() {
         h('h3', {}, x.title),
         h('p', { class: 'story-text' }, x.text),
         charts[x.key],
-        links[x.key] ? h('button', { type: 'button', class: 'link', onclick: () => openTab(links[x.key]) }, '看更多 →') : null)))
+        links[x.key] ? h('button', { type: 'button', class: 'link', onclick: () => openTab(links[x.key], x.key === 'rings' ? 'rings' : null) }, '看更多 →') : null)))
       : h('p', {}, '這段期間沒有可整理的紀錄，可以換個期間看看。'),
     weekdayOverview(s, e),
   ].filter(Boolean);
@@ -920,8 +934,20 @@ function leadText(m) {
 }
 
 // ---------- 指標區塊（總覽趨勢與各頁籤共用） ----------
-function metricsPanel(tab) {
-  const ms = TABS.find((t) => t[0] === tab)[2].map((k) => METRICS.get(k)).filter(hasData);
+function groupsPanel(tab) {
+  const keys = TABS.find((t) => t[0] === tab)[2];
+  return keys.flatMap((k) => {
+    const body = k !== 'rings' ? metricsPanel(k) : Object.keys(data.rings).length ? ringsPanel() : [];
+    if (!body.length || keys.length === 1) {
+      return body;
+    }
+    return h('section', { class: 'group', id: 'm-' + k, 'aria-labelledby': 'h-' + k },
+      h('h2', { id: 'h-' + k, tabindex: '-1' }, GROUPS.find((g) => g[0] === k)[1]), ...body);
+  });
+}
+
+function metricsPanel(group) {
+  const ms = [...METRICS.values()].filter((m) => m.group === group && hasData(m));
   return ms.map((m) => tint(h('section', { class: 'metric', id: 'm-' + m.key, 'aria-labelledby': 'h-' + m.key },
     h('h3', { id: 'h-' + m.key, tabindex: '-1' }, h('span', { class: 'pro' }, m.label), h('span', { class: 'simple-only' }, plainLabel(m))),
     plainOf(m) ? h('p', { class: 'about simple-only' }, plainOf(m).about) : null,
@@ -992,11 +1018,11 @@ function metricBody(m) {
   }
   out.push(trendExplorer([m]));
   out.push(h('div', { class: 'simple-only' },
-    ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.tab) ? metricDetails(m, ser, s, e) : [])));
+    ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.group) ? metricDetails(m, ser, s, e) : [])));
   if (m.kind === 'sleep') {
     out.push(h('div', { class: 'pro' }, ...sleepExtras(ser, s, e)), ...sleepRhythm(ser, s, e));
   }
-  if (m.tab === 'heart' && m.kind === 'avg' && !m.lowFreq && m.key !== Q + 'HeartRate') {
+  if (m.group === 'heart' && m.kind === 'avg' && !m.lowFreq && m.key !== Q + 'HeartRate') {
     out.push(h('div', { class: 'pro' }, ...heartMonthly(m, ser, s, e)));
   }
   if (m.lowFreq && !/Height$/.test(m.type ?? '')) {
@@ -1852,7 +1878,7 @@ function ringsPanel() {
   const rs = ringsSimple(s, e);
   return [
     h('section', { class: 'metric simple-only' },
-      h('h3', {}, '活動圓圈'),
+      h('h3', {}, '活動圓圈達標'),
       h('p', { class: 'about' }, '活動圈看活動消耗的熱量、運動圈看運動分鐘、站立圈看有幾個小時站起來活動；每天達到自己設定的目標就算完成。'),
       h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, rings: rs.ctx })[0]?.text ?? `${whenText()}沒有活動圓圈的紀錄。`),
       rs.chart),
@@ -1860,7 +1886,7 @@ function ringsPanel() {
     h('section', { class: 'metric pro' },
       h('h3', {}, '活動圓圈達標'),
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(p ? [`前期 ${fmtRange(cr)}`] : [])], rows),
-      h('p', { class: 'muted' }, '口徑：取 ActivitySummary 的每日實績與當日目標。各項分母只計實績存在且目標為正的日子；三項同時達標率的分母為三項都完整的日子。無目標時活動改用活動時間（若有）。站立小時與「活動」頁籤的站立分鐘分開呈現。日期維持摘要原日期。'),
+      h('p', { class: 'muted' }, '口徑：取 ActivitySummary 的每日實績與當日目標。各項分母只計實績存在且目標為正的日子；三項同時達標率的分母為三項都完整的日子。無目標時活動改用活動時間（若有）。站立小時與「每日活動」的站立分鐘分開呈現。日期維持摘要原日期。'),
       h('details', {}, h('summary', {}, '每日明細'), table(['日期', '活動（實績／目標）', '運動（分鐘）', '站立（小時）'], days.map((d) => {
         const x = data.rings[d];
         const useTime = !(x.moveGoal > 0) && x.moveTimeGoal > 0;
@@ -2115,6 +2141,9 @@ function sleepTimeline(rows, ws) {
 
 // ---------- 事件 ----------
 bindWorkouts({ st, render, action, simpleGran, granLbl, cmpRange, whenText, cmpLabel });
+// 頁籤列貼在標題列下方；標題列高度會隨視窗寬度與內容改變
+const topBar = document.querySelector('.top');
+new ResizeObserver(() => document.documentElement.style.setProperty('--top', getComputedStyle(topBar).position === 'sticky' ? topBar.offsetHeight + 'px' : '0px')).observe(topBar);
 $('pickBtn').onclick = () => $('file').click();
 $('changeBtn').onclick = () => $('file').click();
 $('file').onchange = () => {

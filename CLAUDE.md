@@ -32,7 +32,7 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - `js/stats.js`：期間、每日序列、比較、分桶，不碰 DOM。日期一律用「自 1970-01-01 起的整數日」（`parseDay`／`dayStr`）。累計型每天只採用一個來源（`cumSeries`，`auto` 會選有效區間聯集最長的來源）。
 - `js/story.js`：白話句子（簡單模式與「重點故事」）。`SAME_PCT` 是全站共用的「差不多」門檻。
 - `js/trend.js`：趨勢圖的視窗與分桶。
-- `js/app.js`：整個 UI。`TABS` 同時定義頁籤和各頁籤包含的指標類型；沒有資料的頁籤自動隱藏。
+- `js/app.js`：整個 UI。`GROUPS` 定義指標群組與各群組的指標類型（決定顏色輪流與明細內容），`TABS` 定義頁籤及其包含的群組；沒有資料的頁籤與群組自動隱藏。
 - `js/dom.js`：`$`、`h()`、`sv()`、`table`、`tint`，不依賴應用程式狀態。
 - `js/format.js`：數字、時間、日期的顯示格式（`nf`、`dur`、`fmt`、`clock`、`md`、`wd` 等），不碰 DOM。
 - `js/charts.js`：通用圖表（`barChart`、`hbars`、`pointLine`、`ringsChart`、`gauge`、`meter`、`padOf`、`niceMax`），只吃傳入的數列，不讀應用程式狀態。與指標、期間、`st` 有關的圖（`spark`、`scatter`、`trendPlot` 等）留在 `app.js`。
@@ -40,7 +40,7 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - 運動心率：解析時把每筆心率打包進 typed array，`finish()` 才依運動時間窗配對（檔案中紀錄與運動的先後不固定）。每次運動只存平均／最低／最高、每 bpm 的秒數直方圖 `hr.hist` 與 ≤120 點曲線；區間（最大心率的 50–90%）在主執行緒用 `stats.js` 的 `hrZones` 依使用者可改的最大心率即時計算，不必重掃。
 - 運動配速區間：不讀 GPX（規格明訂只列附件數）。`finish()` 用 `cum` 裡已有的 `DistanceWalkingRunning` 區間，依運動時間窗與同來源配對，只存每 10 秒/km 一格的秒數直方圖 `pace.hist`；區間寬度由 `stats.js` 的 `paceBands`／`paceWidth` 在主執行緒決定。
 - 橫條清單 `hbars()` 的容器有 `.diary.hb`：桌面用 subgrid 讓各列欄寬一致且不換行，≤600px 改為「標籤＋數值一行、長條下一行」。表格儲存格的 `.text` 用 `overflow-wrap: anywhere`，不要改回 `break-all`。
-- 指標顏色：`METRICS` 每個指標有 `color`（`COLOR_FIX` 固定總覽八項，其餘在同一頁籤內依 `SLOTS` 輪流；顏色跟著指標，不依排名）。用 `tint(el, color)` 設定 `--c`，圖表 CSS 一律寫 `var(--c, var(--s1))`，不要直接寫死 `--s1`。均線／目標線用中性色，避免和指標色撞色。
+- 指標顏色：`METRICS` 每個指標有 `color`（`COLOR_FIX` 固定總覽八項，其餘在同一群組內依 `SLOTS` 輪流；顏色跟著指標，不依排名）。用 `tint(el, color)` 設定 `--c`，圖表 CSS 一律寫 `var(--c, var(--s1))`，不要直接寫死 `--s1`。均線／目標線用中性色，避免和指標色撞色。
 - 運動頁顏色：`hbars()` 每列可帶 `color`（寫入 CSS 變數 `--bar`；CSP 擋內嵌 style，只能用 `style.setProperty`）。運動類型顏色固定對應類型（`TYPE_COLOR`），不依排名；心率區間用 `--z0`–`--z5`（藍、青、黃、洋紅、紫，已用驗證腳本確認相鄰色在淺色與深色模式都分得開，橙與紅相鄰會失敗，別換成冷→暖彩虹）；配速用 `--ramp-a`／`--ramp-b` 的單色漸層（快＝深，深色模式快＝亮）。
 - 簡單／專業模式：兩套內容都會渲染，再用 CSS class `simple-only`／`pro` 與 `body.simple` 切換顯示，切換時不重繪。
 - 保存：只把分析後的結果存進 IndexedDB `health-report`（store `kv`，key `last`）。**分析結果的格式改變時，要把 `app.js` 的 `SAVE_V` 加一**，舊的保存才會被丟棄。單日明細和切換時區需要原始 ZIP，從保存載入時會提示重新選檔。

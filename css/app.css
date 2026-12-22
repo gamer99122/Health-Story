@@ -314,7 +314,11 @@ button.link { background: none; color: var(--accent); text-decoration: none; pad
 button.link:hover { text-decoration: underline; background: none; }
 
 /* 頁籤：膠囊 */
-.tabs { gap: 6px; padding: 16px 0 4px; }
+.tabs { gap: 6px; padding: 8px 0; position: sticky; top: var(--top, 0px); z-index: 9; background: var(--page); }
+/* 捲動或鍵盤移到的元素不被置頂列遮住；頁籤本身除外，否則點頁籤會讓頁面跳動 */
+#report > :not(.tabs), #report > :not(.tabs) * { scroll-margin-top: calc(var(--top, 0px) + 68px); }
+/* 窄螢幕標題列會折成多行，只固定頁籤，留空間給內容 */
+@media (max-width: 800px) { .top { position: static; } .tabs { top: 0; } }
 .tabs button { border: 0; border-radius: 999px; padding: 6px 16px; color: var(--ink2); background: none; }
 .tabs button:hover { background: var(--fill); color: var(--ink); }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); font-weight: 600; }
@@ -344,6 +348,7 @@ button.card:hover { border-color: var(--g2); }
 .card .v { font-size: 2.1rem; font-weight: 700; letter-spacing: -.03em; }
 .cards, .dash { gap: 16px; }
 .metric > h3 { font-size: 1.15rem; }
+.group > h2 { margin: 32px 0 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -.02em; } .group:first-child > h2 { margin-top: 20px; }
 .tile { padding: 16px 18px; } .tile h3 { font-size: .85rem; font-weight: 500; }
 .tile .big { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; }
 .story { padding: 22px 24px; } .story h3 { font-size: .85rem; font-weight: 500; }

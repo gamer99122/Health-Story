@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, hourly, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr, thirds,splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, hourly, wakeMin, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr, thirds,splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -129,7 +129,25 @@ test('睡眠入睡／醒來時刻：一般夜晚算對，少數中斷夜不影�
   assert.equal(quantile([0, 10, 20, 30, 40], 0.25), 10);
 });
 
-test('睡眠分期重疊只計一次並標記衝突、跨中午切分', async () => {
+test('睡過中午仍算同一晚；起床超過 30 分鐘後的午睡不併入；單日明細用同一範圍', async () => {
+  const W = 'W', S = (a, b, v = 'AsleepCore') => sleepRec(W, `2026-06-${a}:00 +0800`, `2026-06-${b}:00 +0800`, v);
+  const zip = new Blob([buildZip([['a/export.xml', xmlDoc([
+    S('01 23:00', '02 13:10', 'InBed'), S('02 01:00', '02 12:20'), S('02 12:20', '02 12:30', 'Awake'), S('02 12:30', '02 13:00', 'AsleepREM'),
+    S('02 15:00', '02 15:30'), S('03 00:00', '03 11:20'), // 隔晚：下午小睡與正常夜晚
+    S('03 12:00', '03 12:40'), // 11:20 起床，40 分鐘後的午睡
+    S('04 00:00', '04 07:00'),
+  ].join('\n'))]])]);
+  const r = await analyze(zip), s = sleepSeries(r.sleep), d = (x) => parseDay(`2026-06-${x}`), a = s.get(d('02')), b = s.get(d('03')), c = s.get(d('04'));
+  assert.deepEqual([a.asleep, a.rem, a.awake, a.inBed, a.other], [710, 30, 10, 850, 0]);
+  assert.equal(wakeMin(a), 1500); // 13:00
+  assert.deepEqual([b.asleep, b.other, b.inBed, wakeMin(b)], [680, 30, 0, 1400]);
+  assert.deepEqual([c.asleep, c.other], [420, 40]);
+  const scan = async (x, n) => (await scanDay(zip, { type: 'HKCategoryTypeIdentifierSleepAnalysis', day: n, pick: 'W', since: x.since, until: x.until })).rows.length;
+  assert.equal(await scan(a, d('02')), 4);
+  assert.equal(await scan(c, d('04')), 2);
+});
+
+test('睡眠分期重疊只計一次並標記衝突、跨中午的午睡另列', async () => {
   const W = 'W';
   const r = await one([
     sleepRec(W, '2026-06-02 01:00:00 +0800', '2026-06-02 02:00:00 +0800', 'AsleepDeep'),
@@ -138,13 +156,12 @@ test('睡眠分期重疊只計一次並標記衝突、跨中午切分', async ()
   ].join('\n'));
   const s = sleepSeries(r.sleep);
   const a = s.get(parseDay('2026-06-02'));
-  assert.equal(a.asleep, 120); // 01:00–03:00 是最長的一段；11:00–12:00 另列
-  assert.equal(a.other, 60);
+  assert.equal(a.asleep, 120); // 01:00–03:00 是最長的一段；11:00–13:00 另列
+  assert.equal(a.other, 120);
   assert.equal(a.deep + a.rem + a.unspec + a.core, 120);
   assert.equal(a.unspec, 30);
   assert.equal(a.conflict, true);
-  assert.equal(s.get(parseDay('2026-06-03')), undefined); // 只有 12:00–13:00，不算一晚
-  assert.equal(r.quality.splitNight, 1);
+  assert.equal(s.get(parseDay('2026-06-03')), undefined); // 12:00–13:00 已併回前一天
 });
 
 test('睡眠只算最長的一段：午睡不當成入睡，夜裡醒來再睡仍算同一段', async () => {

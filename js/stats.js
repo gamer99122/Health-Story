@@ -300,8 +300,8 @@ export function sleepClock(series, start, end, keep = () => true) {
   return { bed: median(bed), wake: median(wake), asleep: median(asleep), bedRange: q(bed), wakeRange: q(wake), n: bed.length };
 }
 export const fromNoon = (t, off) => ((((t + off) % D) + D - 43200) % D) / 60;
-// 醒來時刻：一晚到隔日中午為止，剛好睡到中午的是 1440，不是 0（否則會被當成最早起床）
-export const wakeMin = (x) => fromNoon(x.end, x.off) || 1440;
+// 醒來時刻：睡到中午以後的會大於等於 1440，不會繞回 0（否則會被當成最早起床）
+export const wakeMin = (x) => fromNoon(x.start, x.off) + (x.end - x.start) / 60;
 
 // 期間內有紀錄的日子，由早到晚的 [日, 資料] 配對
 export function daysIn(series, start, end) {

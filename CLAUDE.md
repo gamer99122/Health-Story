@@ -28,7 +28,7 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 
 資料流：`app.js` 建立 `worker.js` → 在 worker 裡執行 `core.js` 的 `analyze()`（ZIP 目錄 → `DecompressionStream` 串流解壓 → 自寫 XML 標籤掃描器 → `createAggregator` 做日彙總）→ 結果傳回主執行緒 → `stats.js` 依期間／來源算出序列與比較 → `app.js` 繪製畫面。
 
-- `js/core.js`：解析與日彙總，不碰 DOM，worker 和 Node 測試共用。`CATALOG` 定義每個 HealthKit 類型的 `kind`（`sum`／`dur`／`sleep`／`avg`／`max`／`event`）與單位換算表；`kind` 決定後續每一層的統計口徑。`scanDay()` 為單日明細重掃主檔（上限 `SCAN_LIMIT` 筆）。`LIMITS` 是 ZIP 的安全上限。睡眠一晚只算最長的一段（`mainSleep()`），同一天其他時段（例如午睡）放在 `other`；`asleep`、分期、`start`／`end` 都不含它。步數每天每個來源另存 `hours`（24 小時，相加等於 `sum`），由 `stats.js` 的 `hourly()` 取平均。
+- `js/core.js`：解析與日彙總，不碰 DOM，worker 和 Node 測試共用。`CATALOG` 定義每個 HealthKit 類型的 `kind`（`sum`／`dur`／`sleep`／`avg`／`max`／`event`）與單位換算表；`kind` 決定後續每一層的統計口徑。`scanDay()` 為單日明細重掃主檔（上限 `SCAN_LIMIT` 筆）。`LIMITS` 是 ZIP 的安全上限。睡眠一晚只算最長的一段（`mainSleep()`），同一天其他時段（例如午睡）放在 `other`；`asleep`、分期、`start`／`end` 都不含它。睡過中午的部分由 `joinPastNoon()` 併回前一晚，交界記在 `until`（這晚）與 `since`（隔晚），`scanDay()` 用同一範圍；醒來時刻一律用 `stats.js` 的 `wakeMin()`（可大於 1440）。步數每天每個來源另存 `hours`（24 小時，相加等於 `sum`），由 `stats.js` 的 `hourly()` 取平均。
 - `js/stats.js`：期間、每日序列、比較、分桶，不碰 DOM。日期一律用「自 1970-01-01 起的整數日」（`parseDay`／`dayStr`）。累計型每天只採用一個來源（`cumSeries`，`auto` 會選有效區間聯集最長的來源）。
 - `js/story.js`：白話句子（簡單模式與「重點故事」）。`SAME_PCT` 是全站共用的「差不多」門檻。
 - `js/trend.js`：趨勢圖的視窗與分桶（純計算）。

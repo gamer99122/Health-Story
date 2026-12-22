@@ -67,7 +67,7 @@ function show(id) {
   $('bar').hidden = id !== 'report';
 }
 // ---------- 本機保存（瀏覽器 IndexedDB，只存分析後的統計結果，不存 ZIP、不上傳） ----------
-const SAVE_V = 6; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
+const SAVE_V = 7; // 分析結果格式變更時加一，舊的保存會被忽略並刪除
 function store(mode, fn) {
   return new Promise((ok, no) => {
     const open = indexedDB.open('health-report', 1);
@@ -1159,7 +1159,7 @@ function formula(m) {
   const common = '期間值以有紀錄日計算，無紀錄不補零；週／月為該區間有紀錄日的平均。';
   switch (m.kind) {
     case 'sleep':
-      return '口徑：一晚＝當地中午至隔日中午，以結束日標示，只算其中最長的一段睡眠（中間醒著不超過 3 小時仍算同一段）；其他時段的睡眠（例如午睡）另列，只有不到 3 小時、18:00 前結束的一段時不算一晚。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。';
+      return '口徑：一晚＝當地中午至隔日中午，以結束日標示，只算其中最長的一段睡眠（中間醒著不超過 3 小時仍算同一段）；睡過中午仍算同一晚（跨過中午時醒著不超過 30 分鐘）；其他時段的睡眠（例如午睡）另列，只有不到 3 小時、18:00 前結束的一段時不算一晚。實睡＝核心、深睡、REM、未分類睡眠區間聯集扣除清醒；在床不另加。分期重疊只計一次並列未分類，分期占比以實睡為分母。每晚採用實睡最長的來源。每晚時數與入睡／醒來時間取中位數（各晚排序後的中間值），避免手錶沒電等中斷夜拉偏；分期時數為平均。';
     case 'sum':
     case 'dur':
       return `口徑：單位 ${m.unit}。每日值＝當日採用來源的${m.kind === 'dur' ? '紀錄時長' : '紀錄'}合計（重複只計一次，跨日紀錄依重疊秒數分攤並標記估算）。${common}7 日移動平均取含當日最近 7 個日曆日，至少 4 天有值。結果可能與 Apple「健康」不同（例如交替配戴多個裝置）。`;
@@ -1215,9 +1215,6 @@ function sleepExtras(ser, s, e) {
   )];
   if (conflicts) {
     out.push(h('p', { class: 'note' }, `${conflicts} 晚有分期重疊，重疊部分已列為未分類。`));
-  }
-  if (data.quality.splitNight) {
-    out.push(h('p', { class: 'muted' }, '部分睡眠紀錄跨越中午被切分到兩晚，輪班或午睡可能分散。'));
   }
   // 分期堆疊柱狀圖
   const W = 720, H = 204, L = 64, R = 12, T = 8, B = 28;
@@ -1557,7 +1554,6 @@ function allPanel() {
     ['未知類型（保留清單，不推測單位）', q.unknown],
     ['缺時區（暫以 +08:00 分日）', q.noTz],
     ['跨日分攤（估算）的紀錄', q.splitDay],
-    ['跨中午切分的睡眠紀錄', q.splitNight],
     ['Correlation 子紀錄（不重計）', q.correlationChild],
     ['運動路線附件（只列數量，不讀座標）', data.attachments.routes],
     ['心電圖附件（只列數量，不判讀）', data.attachments.ecg],
@@ -1623,7 +1619,7 @@ function runScan() {
   $('dayProg').hidden = false;
   $('dayBar').removeAttribute('value');
   $('dayProgText').textContent = '';
-  const pick = hasSrc(m) ? series(m).get(d)?.src ?? null : null;
+  const { src: pick = null, since, until } = (hasSrc(m) && series(m).get(d)) || {};
   const my = ++scanJob;
   scanWorker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   scanWorker.onmessage = ({ data: msg }) => {
@@ -1654,7 +1650,7 @@ function runScan() {
       $('dayError').hidden = false;
     }
   };
-  scanWorker.postMessage({ job: my, file, tz: st.tz, scan: { type: m.type === 'sleep' ? SLEEP_TYPE : m.type, day: d, pick } });
+  scanWorker.postMessage({ job: my, file, tz: st.tz, scan: { type: m.type === 'sleep' ? SLEEP_TYPE : m.type, day: d, pick, since, until } });
 }
 
 const SLEEP_ZH = { inBed: '在床', unspec: '未分類睡眠', core: '核心', deep: '深睡', rem: 'REM', awake: '清醒' };
@@ -1701,7 +1697,7 @@ function renderDay() {
   if (isMeas) {
     out.push(dayCurve(rows.filter((r) => r.status === '納入'), m, ws));
   } else if (isSleep) {
-    out.push(sleepTimeline(rows.filter((r) => r.status === '納入'), ws));
+    out.push(sleepTimeline(rows.filter((r) => r.status === '納入'), ws, agg?.until));
   }
   // 明細表（每頁 50 筆）
   const pages = Math.ceil(rows.length / 50);
@@ -1755,16 +1751,18 @@ function dayCurve(rows, m, ws) {
   return tint(h('figure', { class: 'chart' }, h('div', { class: 'chartbox' }, svg), h('figcaption', {}, `當日曲線（依開始時間，${m.unit || '無單位'}），最低 ${fmt(m, lo)}、最高 ${fmt(m, hi)}。`)), m.color);
 }
 
-function sleepTimeline(rows, ws) {
+function sleepTimeline(rows, ws, until) {
   const lanes = ['inBed', 'awake', 'rem', 'core', 'deep', 'unspec'];
   const phone = matchMedia('(max-width: 600px)').matches; // 手機用較窄的畫布，整晚一眼看完，不必橫向捲動
   const W = phone ? 360 : 720, L = 84, R = 22, T = 8, lh = 22, H = T + lanes.length * lh + 24;
-  const off = rows[0]?.off ?? 0;
-  const x = (t) => L + ((W - L - R) * Math.max(0, Math.min(S.D, t - (ws - off)))) / S.D;
+  const off = rows[0]?.off ?? 0, step = phone ? 6 : 4;
+  // 一般畫 24 小時；睡過中午時延長到醒來為止
+  const hours = until ? Math.ceil((until + off - ws) / 3600 / step) * step : 24;
+  const x = (t) => L + ((W - L - R) * Math.max(0, Math.min(hours * 3600, t - (ws - off)))) / (hours * 3600);
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: phone ? 'fit' : '', role: 'img', 'aria-label': '夜間睡眠時間軸，每列一種分期，數值見下方原始紀錄' });
   lanes.forEach((k, i) => svg.append(sv('text', { class: 'axis', x: 0, y: T + i * lh + 15 }, SLEEP_ZH[k])));
-  for (let hr = 0; hr <= 24; hr += phone ? 6 : 4) {
-    const xx = L + ((W - L - R) * hr) / 24;
+  for (let hr = 0; hr <= hours; hr += step) {
+    const xx = L + ((W - L - R) * hr) / hours;
     svg.append(sv('line', { class: 'grid', x1: xx, x2: xx, y1: T, y2: T + lanes.length * lh }), sv('text', { class: 'axis', x: xx, y: H - 6, 'text-anchor': 'middle' }, `${(12 + hr) % 24}:00`));
   }
   for (const r of rows) {
@@ -1776,7 +1774,7 @@ function sleepTimeline(rows, ws) {
     rect.append(sv('title', {}, `${SLEEP_ZH[r.value]} ${localTime(r.start, r.off)}–${localTime(r.end, r.off)}（${r.src}）`));
     svg.append(rect);
   }
-  return h('figure', { class: 'chart' }, h('div', { class: 'chartbox' }, svg), h('figcaption', {}, '夜間時間軸：當地中午至隔日中午；只畫採用來源的紀錄。'));
+  return h('figure', { class: 'chart' }, h('div', { class: 'chartbox' }, svg), h('figcaption', {}, '夜間時間軸：當地中午至隔日中午（睡過中午時畫到醒來）；只畫採用來源的紀錄。'));
 }
 
 // ---------- 事件 ----------

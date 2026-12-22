@@ -525,7 +525,7 @@ export function createAggregator(tz = 'record') {
   const events = new Map(); // type \1 day -> count
   const seen = new Set();
   const workouts = [], rings = {};
-  const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, noTz: 0, splitDay: 0, splitNight: 0, correlationChild: 0 };
+  const q = { records: 0, ok: 0, dup: 0, badTime: 0, badValue: 0, badUnit: 0, missing: 0, unknown: 0, noTz: 0, splitDay: 0, correlationChild: 0 };
   let exportT = null, inCorr = 0, curWorkout = null, birth = null;
   // 心率逐筆樣本：打包成單一數字（秒 × 65536 + 來源編號 × 256 + bpm）放進可成長的 Float64Array，
   // 運動的時間窗在 finish() 時才配對（紀錄與運動在檔案中的先後不固定）
@@ -586,13 +586,10 @@ export function createAggregator(tz = 'record') {
     }
   }
 
-  // 一晚 = 當地中午至隔日中午，以結束日標示
+  // 一晚 = 當地中午至隔日中午，以結束日標示；睡過中午的部分由 finishSleep() 併回前一晚
   function addSleep(src, s, e, o, stage) {
     const nightOf = (t) => Math.floor((t + o - 43200) / D) + 1;
     const first = nightOf(s), last = nightOf(Math.max(s, e - 1));
-    if (last > first) {
-      q.splitNight++;
-    }
     for (let n = first; n <= last; n++) {
       const ns = (n - 1) * D + 43200 - o;
       const a = Math.max(s, ns), b = Math.min(e, ns + D);
@@ -944,6 +941,7 @@ function finishCum(cum, q) {
 }
 
 const SLEEP_GAP = 3 * 3600; // 中間醒著不超過 3 小時，仍算同一段睡眠
+const NOON_GAP = 1800; // 跨過中午時，醒著不超過 30 分鐘才算同一段；再久就當成起床後的午睡
 const NAP_MAX = 3 * 3600;
 const NAP_END = 6 * 3600; // 從中午起算，即 18:00
 
@@ -969,13 +967,37 @@ function mainSleep(asleep, off) {
   return best.n < NAP_MAX && fromNoon + best.b - best.a <= NAP_END ? null : [best.a, best.b];
 }
 
-// 一晚只算最長的一段睡眠（asleep、分期、入睡與醒來時刻都是）；同一天其他時段睡著的分鐘數（例如午睡）另列在 other
-export function sleepNight(iv, off) {
+// 各分期的區間聯集，以及睡著（扣除清醒）的區間
+function sleepStages(iv) {
   const by = [[], [], [], [], [], []];
   for (let i = 0; i < iv.length; i += 3) {
     by[iv[i + 2]].push(iv[i], iv[i + 1]);
   }
-  const all = by.map(union), allAsleep = subtract(union([...by[1], ...by[2], ...by[3], ...by[4]]), all[5]);
+  const all = by.map(union);
+  return { all, asleep: subtract(union(all.slice(1, 5).flat()), all[5]) };
+}
+
+// 睡過中午：把隔天開頭接續的睡眠移回這一晚。until／since 記下交界時刻，單日明細用同一個範圍
+function joinPastNoon(x, next) {
+  const before = sleepStages(x.iv).asleep.at(-1), rest = sleepStages(next.iv).asleep;
+  let end = before;
+  for (let i = 0; i < rest.length && rest[i] - end <= NOON_GAP; i += 2) {
+    end = rest[i + 1];
+  }
+  if (before === undefined || end === before) {
+    return;
+  }
+  const keep = [];
+  for (let i = 0; i < next.iv.length; i += 3) {
+    (next.iv[i] < end ? x.iv : keep).push(...next.iv.slice(i, i + 3));
+  }
+  next.iv = keep;
+  x.until = next.since = end;
+}
+
+// 一晚只算最長的一段睡眠（asleep、分期、入睡與醒來時刻都是）；同一天其他時段睡著的分鐘數（例如午睡）另列在 other
+export function sleepNight(iv, off) {
+  const { all, asleep: allAsleep } = sleepStages(iv);
   const [from, to] = mainSleep(allAsleep, off) ?? [0, 0];
   const clip = (u) => subtract(u, [-Infinity, from, to, Infinity]);
   // 在床與清醒可能在睡著之前或醒來之後，取主要睡眠前後 3 小時內的整段
@@ -1003,9 +1025,15 @@ export function sleepNight(iv, off) {
 
 function finishSleep(sleep) {
   const out = {};
-  for (const [k, x] of sleep) {
-    const [src, n] = k.split('\u0001');
-    (out[n] ??= {})[src] = { ...sleepNight(x.iv, x.off), off: x.off };
+  const nights = [...sleep].map(([k, x]) => [...k.split('\u0001'), x]).sort((a, b) => a[1] - b[1]);
+  for (const [src, n, x] of nights) {
+    const next = sleep.get(src + '\u0001' + (+n + 1));
+    if (next) {
+      joinPastNoon(x, next);
+    }
+    if (x.iv.length) {
+      (out[n] ??= {})[src] = { ...sleepNight(x.iv, x.off), off: x.off, since: x.since, until: x.until };
+    }
   }
   return out;
 }
@@ -1037,7 +1065,7 @@ export async function analyze(blob, { tz = 'record', onProgress = () => {} } = {
 
 // 單日明細：重掃主檔，取出某類型在某日（睡眠為某晚）的原始紀錄與納入／排除原因
 export const SCAN_LIMIT = 20000;
-export async function scanDay(blob, { type, day, tz = 'record', pick = null }, onProgress = () => {}) {
+export async function scanDay(blob, { type, day, tz = 'record', pick = null, since, until }, onProgress = () => {}) {
   const def = CATALOG[type] ?? { kind: 'unknown' };
   const rows = [];
   const keys = new Set();
@@ -1071,8 +1099,9 @@ export async function scanDay(blob, { type, day, tz = 'record', pick = null }, o
       const o = (tz === 'taipei' ? 480 : s.off) * 60;
       let ws, we;
       if (def.kind === 'sleep') {
-        ws = (day - 1) * D + 43200 - o;
-        we = ws + D;
+        const noon = (day - 1) * D + 43200 - o;
+        ws = since ?? noon; // 睡過中午時，與日彙總用同一個交界
+        we = until ?? noon + D;
       } else {
         ws = day * D - o;
         we = ws + D;

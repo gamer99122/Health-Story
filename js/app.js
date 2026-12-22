@@ -493,6 +493,26 @@ function sleepSimple(ser, s, e) {
   return out;
 }
 
+// 睡眠頁（簡單、專業模式都顯示）：星期一至日各睡多久、深睡與 REM 多久；最長的那天用實色並標「最長」，其餘淡色
+function sleepWeekdayCharts(ser, s, e) {
+  const out = [];
+  for (const [field, name, color] of [['asleep', '睡多久', 'var(--c, var(--s7))'], ['deep', '深睡多久', 'var(--s7)'], ['rem', 'REM 多久', 'var(--s5)']]) {
+    const { meds, counts } = S.sleepWeekday(ser, s, e, field);
+    if (!meds.some((v) => v > 0)) {
+      continue;
+    }
+    const top = S.pickWeekday(meds, 'max');
+    out.push(h('p', { class: 'chart-title' }, `星期幾${name}（中位數，算在醒來那天）`),
+      hbars([...'一二三四五六日'].map((c, i) => ({
+        label: `週${c}`,
+        v: meds[i],
+        color: top < 0 || i === top ? color : `color-mix(in srgb, ${color} 45%, transparent)`,
+        text: meds[i] == null ? `資料不足（${counts[i]} 晚）` : `${i === top ? '最長 ' : ''}${dur(meds[i])}（${counts[i]} 晚）`,
+      })), `星期幾${name}`));
+  }
+  return out;
+}
+
 // 睡眠頁（簡單、專業模式都顯示）：平日與週末、每晚入睡與醒來時刻、睡眠時數分布、每週深睡與 REM 占比
 function sleepRhythm(ser, s, e) {
   const out = [];
@@ -1017,6 +1037,9 @@ function metricBody(m) {
     out.push(sleepGoalBox(ser, s, e));
   }
   out.push(trendExplorer([m]));
+  if (m.kind === 'sleep') {
+    out.push(...sleepWeekdayCharts(ser, s, e));
+  }
   out.push(h('div', { class: 'simple-only' },
     ...(m.kind === 'sleep' ? sleepSimple(ser, s, e) : ['activity', 'heart', 'resp', 'gait', 'life'].includes(m.group) ? metricDetails(m, ser, s, e) : [])));
   if (m.kind === 'sleep') {

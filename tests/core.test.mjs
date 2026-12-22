@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, goalDays, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -505,6 +505,17 @@ test('期間內有紀錄的日子與平日週末睡眠分組', () => {
   assert.equal(sp.weekend.n, 4);
   // 只取第 4～10 天：週末只有 2 晚，兩邊都要至少 3 晚才給，所以回傳 null
   assert.equal(sleepWeekSplit(ser, 4, 10), null);
+});
+
+test('星期幾睡眠：中位數抗中斷夜，沒有分期的夜晚不算進深睡', () => {
+  const d0 = parseDay('2026-01-07'); // 星期三
+  const night = (asleep, deep) => ({ asleep, deep, core: deep ? asleep - deep : 0, rem: 0 });
+  // 四個週三：一晚中斷只有 60 分、一晚沒有分期；週四只有 2 晚
+  const ser = new Map([[0, night(480, 60)], [7, night(470, 50)], [14, night(60, 0)], [21, night(480.4, 70)], [1, night(400, 40)], [8, night(400, 40)]].map(([i, x]) => [d0 + i, x]));
+  const a = sleepWeekday(ser, d0, d0 + 27, 'asleep'), b = sleepWeekday(ser, d0, d0 + 27, 'deep');
+  assert.deepEqual([a.meds[2], a.counts[2]], [475, 4]);
+  assert.deepEqual([b.meds[2], b.counts[2]], [60, 3]);
+  assert.deepEqual([a.meds[3], a.counts[3]], [null, 2]); // 少於 3 晚不給值
 });
 
 test('星期幾總覽：中位數、運動平均與標示的星期幾', () => {

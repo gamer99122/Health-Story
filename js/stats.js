@@ -228,6 +228,16 @@ export function weekdayMedians(series, start, end, minN = 3) {
   return { meds: w.meds.map((v, i) => (w.counts[i] >= minN ? v : null)), counts: w.counts };
 }
 
+// 星期一至日的一般睡眠分鐘數（field：asleep／deep／rem，四捨五入到分，畫面上相同的數字才算並列）。
+// 分期只算有分期的夜晚，否則只記錄「睡著」的夜晚會以 0 分拉低中位數
+export function sleepWeekday(series, start, end, field) {
+  const ser = new Map(daysIn(series, start, end)
+    .filter(([, x]) => field === 'asleep' || x.deep + x.core + x.rem > 0)
+    .map(([d, x]) => [d, { v: x[field] }]));
+  const { meds, counts } = weekdayMedians(ser, start, end);
+  return { meds: meds.map((v) => (v == null ? null : Math.round(v))), counts };
+}
+
 // 星期一至日的運動：期間內出現幾次該星期幾（counts）、運動次數與分鐘合計，以及「平均每天」（沒運動的日子算 0，
 // 所以不用中位數，否則幾乎全是 0）。該星期幾出現少於 minN 次就給 null
 export function weekdayWorkouts(workouts, start, end, minN = 3) {

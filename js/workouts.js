@@ -1,4 +1,4 @@
-// 運動頁：簡單／專業兩套內容、心率區間、配速區間、單次運動、個人紀錄與節奏走勢。
+// 運動頁：簡單／專業兩套內容、心率區間、單次運動、個人紀錄與節奏走勢。
 // 需要 app.js 的畫面狀態與少數共用函式，由 bindWorkouts() 在啟動時傳入（不反向匯入 app.js，避免循環）；
 // 分析結果 data 會被重新指派，所以每次繪製由 workoutsPanel(data) 傳入。
 import { PACE_TYPES, workoutName } from './core.js';
@@ -94,32 +94,6 @@ const timeBars = (items, aria) => {
 };
 const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: zoneName(i), sec, color: `var(--z${i})` })), aria);
 
-// ---------- 配速區間 ----------
-// 絕對分段（每 30 秒／1 分／2 分一格，依範圍自動選），不需要使用者設定；只處理跑步、步行、健行
-function paceBars(list, aria) {
-  const hists = list.map((w) => w.pace.hist), width = S.paceWidth(hists);
-  const bands = S.paceBands(hists, width);
-  return timeBars(bands.map((b, i) => ({ label: `${S.paceStr(b.from)}–${S.paceStr(b.to)}`, sec: b.sec, color: `color-mix(in srgb, var(--ramp-b) ${bands.length > 1 ? Math.round((1 - i / (bands.length - 1)) * 100) : 100}%, var(--ramp-a))` })), aria);
-}
-const paceNote = '配速區間：以運動時間內的步行跑步距離紀錄逐段計算（時長 ÷ 距離，單位 分:秒／km），只用與該次運動同來源的紀錄；停頓與慢於 30 分／km 的段落不計。每格寬度依配速範圍自動選 30 秒、1 分或 2 分。';
-// 簡單模式：每種有資料的類型各一組
-function paceSimple(all) {
-  return PACE_TYPES.flatMap((t) => {
-    const list = all.filter((w) => w.type === t && w.pace);
-    return list.length ? [h('p', { class: 'chart-title' }, `${workoutName(t)}的配速區間（${list.length} 次，每格是每公里花的時間）`), paceBars(list, `${workoutName(t)}各配速區間的時間`)] : [];
-  });
-}
-// 專業模式：類型篩選選到跑步／步行／健行時顯示該類型；選「全部類型」時各類型分開顯示
-function pacePro(cur) {
-  const types = PACE_TYPES.filter((t) => (st.wType === 'all' || st.wType === t) && cur.some((w) => w.type === t && w.pace));
-  if (!types.length) {
-    return st.wType === 'all' || PACE_TYPES.includes(st.wType) ? [h('p', { class: 'muted' }, '本期沒有可計算配速區間的跑步、步行或健行（需要運動時間內的距離紀錄）。')] : [];
-  }
-  return [...types.flatMap((t) => {
-    const list = cur.filter((w) => w.type === t && w.pace);
-    return [h('p', { class: 'chart-title' }, `${workoutName(t)}的配速區間（${list.length} 次）`), paceBars(list, `本期${workoutName(t)}各配速區間的時間`)];
-  }), h('p', { class: 'muted' }, paceNote)];
-}
 // 單次運動的心率曲線（每個點是一小段時間的平均），虛線標出區間界線
 function hrCurve(w, mx) {
   const { step, v } = w.hr.curve;
@@ -194,9 +168,9 @@ function hrPro(cur) {
   return out;
 }
 
-// 單次運動：選一次看心率曲線、心率區間與配速區間
+// 單次運動：選一次看心率曲線與心率區間
 function onePro(cur) {
-  const pick = cur.filter((w) => w.hr?.curve || w.pace).sort((x, y) => y.start - x.start).slice(0, 100);
+  const pick = cur.filter((w) => w.hr?.curve).sort((x, y) => y.start - x.start).slice(0, 100);
   if (!pick.length) {
     return [];
   }
@@ -208,14 +182,9 @@ function onePro(cur) {
   const w = pick.find((x) => x.start === st.wPick) ?? pick[0];
   sel.value = w.start;
   const out = [h('p', { class: 'chart-title' }, '單次運動'), h('div', { class: 'controls' }, h('label', {}, '運動 ', sel))];
-  if (w.hr?.curve) {
-    out.push(hrCurve(w, mx?.v));
-    if (mx && w.hr.hist) {
-      out.push(h('p', { class: 'chart-title' }, '這次的心率區間'), zoneBars(S.hrZones(w.hr.hist, mx.v), mx.v, '這次運動心率落在各區間的時間'));
-    }
-  }
-  if (w.pace) {
-    out.push(h('p', { class: 'chart-title' }, '這次的配速區間'), paceBars([w], '這次運動各配速區間的時間'));
+  out.push(hrCurve(w, mx?.v));
+  if (mx && w.hr.hist) {
+    out.push(h('p', { class: 'chart-title' }, '這次的心率區間'), zoneBars(S.hrZones(w.hr.hist, mx.v), mx.v, '這次運動心率落在各區間的時間'));
   }
   return out;
 }
@@ -288,24 +257,26 @@ function workoutRhythm(cur, s, e) {
     }
     return m;
   };
-  const bars = (title, f, fmtV) => {
-    const m = sums(f);
-    return [...m.values()].some((x) => x.v > 0)
-      ? [h('p', { class: 'chart-title' }, title), barChart(S.buckets(m, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: fmtV(x.sum) })), title)]
-      : [];
-  };
+  // 每段一列並寫出數值；逐日時略過沒運動的日子，跨年的月份加上年份
+  const crossYear = fmtDay(s).slice(0, 4) !== fmtDay(e).slice(0, 4);
+  const rowsOf = (f) => S.buckets(sums(f), s, e, gran).filter((x) => gran !== 'day' || x.sum > 0)
+    .map((x) => ({ label: gran === 'month' && crossYear ? x.k.replace('-', '/') : granLbl(x, gran), v: x.sum }));
+  const bars = (title, rows, fmtV) => (rows.some((x) => x.v > 0)
+    ? [h('p', { class: 'chart-title' }, title), hbars(rows.map((x) => ({ ...x, text: fmtV(x.v) })), title)] : []);
+  const km = (v) => `${nf(1).format(v)} km`, kmRows = rowsOf((w) => w.km);
   const out = [
     h('dl', { class: 'kv' },
       h('dt', {}, '有運動的天數'), h('dd', {}, `${r.active}／${r.days} 天`),
       h('dt', {}, '最長連續運動'), h('dd', {}, r.longestRun ? `${r.longestRun} 天（到 ${md(r.runEnd)}）` : '—'),
       h('dt', {}, '最長連續沒運動'), h('dd', {}, `${r.longestGap} 天`)),
-    ...bars(`${unit}運動距離`, (w) => w.km, (v) => `${nf(1).format(v)} km`),
-    ...bars(`${unit}活動熱量`, (w) => w.kcal, (v) => `${nf(0).format(v)} kcal`),
+    ...bars(`${unit}運動距離`, kmRows, km),
+    ...bars(`${unit}活動熱量`, rowsOf((w) => w.kcal), (v) => `${nf(0).format(v)} kcal`),
   ];
-  const cum = S.cumulativeKm(cur);
-  if (cum.length >= 2) {
-    out.push(h('p', { class: 'chart-title' }, `累計運動距離（期間內逐日累加，共 ${nf(1).format(cum[cum.length - 1].v)} km）`),
-      pointLine(cum, cum[0].d, cum[cum.length - 1].d, (v) => `${nf(1).format(v)} km`, '累計運動距離'));
+  // 累計距離：每段長條從前一段的終點接著畫，長度＝這一段增加的距離
+  let total = 0;
+  const steps = kmRows.filter((x) => x.v > 0).map((x) => ({ ...x, from: total, text: `+${km(x.v)}，累計 ${km(total += x.v)}` }));
+  if (steps.length >= 2) {
+    out.push(h('p', { class: 'chart-title' }, `累計運動距離（共 ${km(total)}；每段長條是${unit}增加的距離）`), hbars(steps, '累計運動距離'));
   }
   out.push(...workoutHeat(cur, s, e), ...zoneTrend(cur, s, e));
   for (const t of PACE_TYPES) {
@@ -376,7 +347,6 @@ export function workoutsPanel(d) {
       barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
       ...workoutsSimple(all, types, s, e, gran),
       ...(hrSimple(all) ?? []),
-      ...paceSimple(all),
     ] : null);
   const bests = S.personalBests(data.workouts, PACE_TYPES).slice(0, 8);
   const at = (text, d) => `${text}（${fmtDay(d)}）`;
@@ -397,7 +367,6 @@ export function workoutsPanel(d) {
       table(['項目', `本期 ${fmtRange([s, e])}`, ...(b ? [`前期 ${fmtRange(cr)}`] : [])], rows),
       h('p', { class: 'muted' }, '口徑：時間優先使用匯出的 duration；距離與熱量取運動本身的總計或其 WorkoutStatistics，與日常紀錄分開顯示、不加入日常合計。走路與跑步配速＝距離為正的場次總分鐘 ÷ 總公里。運動歸開始日。平均心率為各次平均依運動時間加權；每次的平均、最低、最高優先採用匯出的運動統計，沒有時由時間窗內的心率紀錄計算。'),
       hrPro(cur),
-      ...pacePro(cur),
       ...onePro(cur),
       h('details', { open: true }, h('summary', {}, `本期單次清單（${cur.length} 次）`),
         table(['開始', '類型', '時間', '距離', '活動熱量', '平均心率', '最高心率', '平均配速', '來源'], [...cur].sort((x, y) => y.start - x.start).map((w) => [

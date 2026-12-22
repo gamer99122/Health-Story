@@ -5,7 +5,6 @@
   --r: 20px; --blur: saturate(180%) blur(20px);
   --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
   --z0: #5a5a5a; --z1: var(--s1); --z2: var(--s3); --z3: var(--s4); --z4: var(--s5); --z5: var(--s7);
-  --ramp-a: #1757ac; --ramp-b: #9dc8f7; /* 深色底：快＝較亮 */
   --g1: #6fe3a4; --g2: #8b7cf0; /* 圓環漸層：綠→紫 */
   color-scheme: dark;
 }

@@ -46,11 +46,12 @@ export const meter = (label, [a, b], color) => {
 
 // 單一序列長條圖：不需圖例，最高的一根直接標數值
 // 類別少、每項都要標數值時用的橫條清單（HTML 排版，手機上數值不會互相重疊）
+// from（選填）為長條的起點，用來畫一段接一段的累計
 export function hbars(items, aria) {
-  const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
+  const max = Math.max(0, ...items.map((x) => (x.from ?? 0) + (x.v ?? 0))) || 1;
   return h('div', { class: 'diary hb story-chart', role: 'list', 'aria-label': aria }, items.map((x) => {
     const bar = h('i');
-    bar.style.left = '0';
+    bar.style.left = `${((x.from ?? 0) / max) * 100}%`;
     bar.style.width = `${((x.v ?? 0) / max) * 100}%`;
     if (x.color) {
       bar.style.setProperty('--bar', x.color);

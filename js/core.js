@@ -101,7 +101,7 @@ export function convert(def, unit, raw) {
   return v * f;
 }
 
-export const PACE_TYPES = ['Running', 'Walking', 'Hiking']; // 有配速區間的運動類型，app.js 共用同一份
+export const PACE_TYPES = ['Running', 'Walking', 'Hiking']; // 會顯示配速的運動類型
 const WORKOUT_ZH = {
   Running: '跑步', Walking: '步行', Cycling: '騎車', Swimming: '游泳', Hiking: '健行', Yoga: '瑜伽',
   TraditionalStrengthTraining: '傳統肌力訓練', FunctionalStrengthTraining: '功能性肌力訓練', HighIntensityIntervalTraining: '高強度間歇訓練',
@@ -810,44 +810,6 @@ export function createAggregator(tz = 'record') {
     hrBuf = null;
   }
 
-  // 配速：用運動時間窗內的步行跑步距離紀錄（cum 裡已有每筆 [起, 迄, 距離, 估算旗標]），只取與運動同來源者。
-  // 每段配速 = 時長 ÷ 距離；超出 2:30–30:00 分/km（停頓或異常）的段落不計。
-  // 結果存每 10 秒/km 一格的秒數直方圖（pace.hist 扁平 [秒/km, 秒, ...]），區間在主執行緒決定。不讀 GPX。
-  function attachPace() {
-    for (const w of workouts) {
-      w.pace = null;
-      if (!PACE_TYPES.includes(w.type)) {
-        continue;
-      }
-      const src = w.src || '（未標示來源）', rows = [];
-      for (const d of new Set([Math.floor((w.start + w.off) / D), Math.floor((w.end + w.off) / D)])) {
-        const arr = cum.get(Q + 'DistanceWalkingRunning\u0001' + src + '\u0001' + d);
-        for (let i = 0; arr && i < arr.length; i += 4) {
-          rows.push([arr[i], arr[i + 1], arr[i + 2]]);
-        }
-      }
-      rows.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
-      const hist = new Map();
-      let n = 0;
-      rows.forEach(([a, b, v], i) => {
-        const p = rows[i - 1];
-        const ov = Math.min(b, w.end) - Math.max(a, w.start);
-        if ((p && p[0] === a && p[1] === b && p[2] === v) || b <= a || ov < 5) {
-          return; // 完全相同的紀錄只算一次；瞬間或與運動幾乎沒重疊的略過
-        }
-        const km = (v * ov) / (b - a), pace = ov / km;
-        if (km > 0 && pace >= 150 && pace <= 1800) {
-          const k = Math.round(pace / 10) * 10;
-          hist.set(k, (hist.get(k) ?? 0) + ov);
-          n++;
-        }
-      });
-      if (n >= 3) {
-        w.pace = { n, hist: [...hist].sort((x, y) => x[0] - y[0]).flatMap(([k, sec]) => [k, Math.round(sec)]) };
-      }
-    }
-  }
-
   function summary(a) {
     const d = parseTime((a.dateComponents ?? '') + ' 00:00:00 +0000');
     if (!d) {
@@ -926,7 +888,6 @@ export function createAggregator(tz = 'record') {
       };
       seen.clear();
       attachHeartRate();
-      attachPace();
       let age = null;
       if (birth && exportT) {
         age = Math.floor((exportT.t * 1000 - Date.UTC(+birth[1], birth[2] - 1, +birth[3])) / (365.2425 * 86400000));

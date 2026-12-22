@@ -60,7 +60,7 @@ for (let d = 0; d < 544; d++) {
     lines.push(` <Workout workoutActivityType="HKWorkoutActivityType${wt}" duration="${30 + Math.round(r() * 20)}" durationUnit="min" sourceName="Apple Watch" startDate="${ts(base + 64800)}" endDate="${ts(base + 67000)}">`,
       `  <WorkoutStatistics type="${Q}DistanceWalkingRunning" sum="${(3 + r() * 3).toFixed(2)}" unit="km"/>`,
       `  <WorkoutStatistics type="${Q}ActiveEnergyBurned" sum="${Math.round(200 + r() * 150)}" unit="kcal"/>`, ' </Workout>');
-    // 跑步與步行：每分鐘一筆距離（含起跑慢、中段快、結尾慢），供配速區間使用
+    // 跑步與步行：每分鐘一筆距離（含起跑慢、中段快、結尾慢）
     if (wt === 'Running' || wt === 'Walking') {
       const base0 = wt === 'Running' ? 330 : 660;
       for (let t = 0; t < 2200; t += 60) {

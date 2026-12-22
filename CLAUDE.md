@@ -36,12 +36,12 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - `js/dom.js`：`$`、`h()`、`sv()`、`table`、`tint`，不依賴應用程式狀態。
 - `js/format.js`：數字、時間、日期的顯示格式（`nf`、`dur`、`fmt`、`clock`、`md`、`wd` 等），不碰 DOM。
 - `js/charts.js`：通用圖表（`barChart`、`hbars`、`pointLine`、`ringsChart`、`gauge`、`meter`、`padOf`、`niceMax`），只吃傳入的數列，不讀應用程式狀態。與指標、期間、`st` 有關的圖（`spark`、`scatter`、`trendPlot` 等）留在 `app.js`。
-- `js/workouts.js`：運動頁（簡單／專業、心率與配速區間、單次運動、個人紀錄、節奏走勢）。需要 `app.js` 的 `st`、`render`、`action`、`simpleGran`、`granLbl`、`cmpRange`、`whenText`、`cmpLabel`，由 `app.js` 在「事件」區段呼叫 `bindWorkouts()` 傳入，不反向匯入 `app.js`；`data` 會被重新指派，所以每次繪製以 `workoutsPanel(data)` 傳入。新增拆出的頁面模組照這個模式。
+- `js/workouts.js`：運動頁（簡單／專業、心率區間、單次運動、個人紀錄、節奏走勢）。需要 `app.js` 的 `st`、`render`、`action`、`simpleGran`、`granLbl`、`cmpRange`、`whenText`、`cmpLabel`，由 `app.js` 在「事件」區段呼叫 `bindWorkouts()` 傳入，不反向匯入 `app.js`；`data` 會被重新指派，所以每次繪製以 `workoutsPanel(data)` 傳入。新增拆出的頁面模組照這個模式。
 - 運動心率：解析時把每筆心率打包進 typed array，`finish()` 才依運動時間窗配對（檔案中紀錄與運動的先後不固定）。每次運動只存平均／最低／最高、每 bpm 的秒數直方圖 `hr.hist` 與 ≤120 點曲線；區間（最大心率的 50–90%）在主執行緒用 `stats.js` 的 `hrZones` 依使用者可改的最大心率即時計算，不必重掃。
-- 運動配速區間：不讀 GPX（規格明訂只列附件數）。`finish()` 用 `cum` 裡已有的 `DistanceWalkingRunning` 區間，依運動時間窗與同來源配對，只存每 10 秒/km 一格的秒數直方圖 `pace.hist`；區間寬度由 `stats.js` 的 `paceBands`／`paceWidth` 在主執行緒決定。
+- 運動配速：只用每次運動的總時間 ÷ 總距離，不讀 GPX（規格明訂只列附件數）。
 - 橫條清單 `hbars()` 的容器有 `.diary.hb`：桌面用 subgrid 讓各列欄寬一致且不換行，≤600px 改為「標籤＋數值一行、長條下一行」。表格儲存格的 `.text` 用 `overflow-wrap: anywhere`，不要改回 `break-all`。
 - 指標顏色：`METRICS` 每個指標有 `color`（`COLOR_FIX` 固定總覽八項，其餘在同一群組內依 `SLOTS` 輪流；顏色跟著指標，不依排名）。用 `tint(el, color)` 設定 `--c`，圖表 CSS 一律寫 `var(--c, var(--s1))`，不要直接寫死 `--s1`。均線用中性色，避免和指標色撞色。
-- 運動頁顏色：`hbars()` 每列可帶 `color`（寫入 CSS 變數 `--bar`；CSP 擋內嵌 style，只能用 `style.setProperty`）。運動類型顏色固定對應類型（`TYPE_COLOR`），不依排名；心率區間用 `--z0`–`--z5`（藍、青、黃、洋紅、紫，已用驗證腳本確認相鄰色在淺色與深色模式都分得開，橙與紅相鄰會失敗，別換成冷→暖彩虹）；配速用 `--ramp-a`／`--ramp-b` 的單色漸層（快＝深，深色模式快＝亮）。
+- 運動頁顏色：`hbars()` 每列可帶 `color`（寫入 CSS 變數 `--bar`；CSP 擋內嵌 style，只能用 `style.setProperty`）。運動類型顏色固定對應類型（`TYPE_COLOR`），不依排名；心率區間用 `--z0`–`--z5`（藍、青、黃、洋紅、紫，已用驗證腳本確認相鄰色在淺色與深色模式都分得開，橙與紅相鄰會失敗，別換成冷→暖彩虹）。
 - 簡單／專業模式：兩套內容都會渲染，再用 CSS class `simple-only`／`pro` 與 `body.simple` 切換顯示，切換時不重繪。
 - 保存：只把分析後的結果存進 IndexedDB `health-report`（store `kv`，key `last`）。**分析結果的格式改變時，要把 `app.js` 的 `SAVE_V` 加一**，舊的保存才會被丟棄。單日明細和切換時區需要原始 ZIP，從保存載入時會提示重新選檔。
 - 取消與換檔：用 `worker.terminate()` 加遞增的 `job` id 過濾過時訊息。解析迴圈每 50 ms 讓出一次事件迴圈，取消才會立即生效，不要移除這個機制。

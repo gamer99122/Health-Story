@@ -527,33 +527,7 @@ export function defaultMaxHr(age, workouts) {
   return seen ? { v: seen, basis: '所有運動中記錄到的最高心率' } : null;
 }
 
-// 配速區間：hist 為扁平 [配速(秒/km), 秒, ...]。每格 width 秒/km，由快到慢，涵蓋有資料的最快到最慢。
-export function paceBands(hists, width) {
-  const m = new Map();
-  let lo = Infinity, hi = -Infinity;
-  for (const hist of hists) {
-    for (let i = 0; i < (hist?.length ?? 0); i += 2) {
-      const k = Math.floor(hist[i] / width) * width;
-      m.set(k, (m.get(k) ?? 0) + hist[i + 1]);
-      lo = Math.min(lo, k);
-      hi = Math.max(hi, k);
-    }
-  }
-  const out = [];
-  for (let k = lo; k <= hi; k += width) {
-    out.push({ from: k, to: k + width, sec: m.get(k) ?? 0 });
-  }
-  return out;
-}
-// 預設 30 秒一格；格數超過 12 就加寬為 60、120 秒
-export function paceWidth(hists) {
-  for (const w of [30, 60, 120]) {
-    if (paceBands(hists, w).length <= 12) {
-      return w;
-    }
-  }
-  return 120;
-}
+// 配速（秒／km）顯示成 分:秒
 export const paceStr = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
 // 運動日的規律：有運動的天數、最長連續運動天數（含結束日）、最長連續沒運動天數；days 為各次運動的整數日
@@ -623,18 +597,6 @@ export function weeklyHr(list) {
     }
   }
   return [...by.values()].sort((a, b) => a.d - b.d).map((x) => ({ d: x.d, v: x.sum / x.dur, n: x.n }));
-}
-
-// 累計距離：依日期排序逐日累加（同一天合併成一點），沒有距離的場次不計
-export function cumulativeKm(list) {
-  const byDay = new Map();
-  for (const w of list) {
-    if (w.km > 0) {
-      byDay.set(w.day, (byDay.get(w.day) ?? 0) + w.km);
-    }
-  }
-  let t = 0;
-  return [...byDay.keys()].sort((a, b) => a - b).map((d) => ({ d, v: (t += byDay.get(d)) }));
 }
 
 // 每週配速（秒／km）：週內總秒數 ÷ 總公里；只計距離 ≥ minKm 且落在 2:30–30:00 分／km 的場次（與個人紀錄同範圍）

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, scanDay, createScanner, parseAttrs, UserError, LIMITS } from '../js/core.js';
-import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceBands, paceWidth, paceStr, workoutStreaks, weeklyPace, weeklyHr, cumulativeKm, pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits,monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
+import { cumSeries, sleepSeries, measSeries, eventSeries, workoutStats, ringStats, weekdayStats, firstLast, periodStats, compare, lastYear, parseDay, dayStr, movingAvg7, buckets, median, quantile, typicalRange, personalBests, sleepClock, hrZones, defaultMaxHr, paceStr, workoutStreaks, weeklyPace, weeklyHr,pearson, splitMedians, rankHigh, histCounts, weeklyShare, weeklyMedian, ringHabits, monthlyMedians, monthlyFirstLast, daysIn, sleepWeekSplit, extremeDays, weekdayMedians, sleepWeekday, weekdayWorkouts, pickWeekday } from '../js/stats.js';
 import { buildZip, xmlDoc, rec, sleepRec } from '../tools/synth.mjs';
 
 const run = (files, opts) => analyze(new Blob([buildZip(files)]), opts);
@@ -402,35 +402,8 @@ test('運動沒有心率樣本時用 WorkoutStatistics，兩者都沒有則為 n
   assert.equal(r.workouts[1].hr, null);
 });
 
-test('配速區間：只取窗內、同來源的距離紀錄，停頓略過，無距離紀錄時為 null', async () => {
-  const dist = (src, a, b, km) => rec('DistanceWalkingRunning', src, t('2026-06-01', a), t('2026-06-01', b), km, 'km');
-  const body = [
-    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '07:00')}" endDate="${t('2026-06-01', '07:06')}"/>`,
-    ` <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-01', '09:00')}" endDate="${t('2026-06-01', '09:06')}"/>`,
-    ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="6" durationUnit="min" sourceName="W" startDate="${t('2026-06-02', '07:00')}" endDate="${t('2026-06-02', '07:06')}"/>`,
-    dist('W', '07:00', '07:01', 0.2), // 5:00/km
-    dist('W', '07:01', '07:02', 0.2),
-    dist('W', '07:02', '07:03', 0.2),
-    dist('W', '07:03', '07:04', 0.1), // 10:00/km
-    dist('W', '07:04', '07:05', 0), // 停頓
-    dist('W', '07:03', '07:04', 0.1), // 完全相同，只算一次
-    dist('P', '07:04', '07:05', 0.5), // 不同來源
-    dist('W', '07:10', '07:11', 0.2), // 窗外
-  ].join('\n');
-  const r = await one(body);
-  const [run, yoga, none] = r.workouts;
-  assert.equal(run.pace.n, 4);
-  assert.deepEqual(run.pace.hist, [300, 180, 600, 60]);
-  assert.deepEqual(paceBands([run.pace.hist], 60).filter((x) => x.sec).map((x) => [x.from, x.sec]), [[300, 180], [600, 60]]);
-  assert.equal(paceBands([run.pace.hist], 60).length, 6); // 5:00 到 10:00 之間連續，沒資料的格子秒數為 0
-  assert.equal(paceStr(330), '5:30');
-  assert.equal(paceWidth([run.pace.hist]), 30); // 5:00–10:00 在 30 秒一格時為 11 格，未超過 12
-  assert.equal(paceWidth([[200, 1, 720, 1]]), 60); // 範圍很寬時加寬格子
-  assert.equal(yoga.pace, null);
-  assert.equal(none.pace, null);
-});
-
 test('運動規律與每週配速', () => {
+  assert.equal(paceStr(330), '5:30');
   // 第 1、2、3 天連續，第 7 天單獨；期間 1–10 天
   const r = workoutStreaks([1, 2, 3, 3, 7], 1, 10);
   assert.deepEqual(r, { active: 4, days: 10, longestRun: 3, runEnd: 3, longestGap: 3 });
@@ -550,13 +523,11 @@ test('每月日值中位數', () => {
   assert.deepEqual(monthlyMedians(ser, d0, parseDay('2026-02-28')), [{ ym: '2026-01', days: 5, med: 54, q1: 52, q3: 56, min: 50, max: 100 }]);
 });
 
-test('每週平均心率與累計距離', () => {
-  const w = (day, dur, avg, km) => ({ day, dur, km, hr: avg == null ? null : { avg } });
+test('每週平均心率', () => {
+  const w = (day, dur, avg) => ({ day, dur, hr: avg == null ? null : { avg } });
   // 同週：20 分 × 150、30 分 × 130 → (3000 + 3900) ÷ 50 = 138；沒有心率的不計
   const h = weeklyHr([w(100, 20, 150), w(101, 30, 130), w(102, 10, null)]);
   assert.equal(h.length, 1);
   assert.equal(h[0].v, 138);
   assert.equal(h[0].n, 2);
-  // 同一天合併；無距離的不計；依日期排序
-  assert.deepEqual(cumulativeKm([w(5, 1, null, 3), w(2, 1, null, 4), w(5, 1, null, 2), w(3, 1, null, null)]), [{ d: 2, v: 4 }, { d: 5, v: 9 }]);
 });

@@ -216,7 +216,7 @@ function workoutHeat(cur, s, e) {
     r.append(sv('title', {}, `${wd(d)}：${v ? dur(v) : '沒有運動'}`));
     svg.append(r);
   }
-  return [h('p', { class: 'chart-title' }, `每天運動的日曆（每欄一週，由上到下週一至週日，顏色越深當天運動越久，最深約 ${dur(max)}${from > s ? '；只畫最近 53 週' : ''}）`),
+  return [h('p', { class: 'chart-title' }, `每天運動的日曆（每欄一週，由上到下週一至週日，顏色越亮當天運動越久，最亮約 ${dur(max)}${from > s ? '；只畫最近 53 週' : ''}）`),
     tint(h('div', { class: 'chartbox' }, svg), 'var(--s3)')];
 }
 
@@ -321,7 +321,7 @@ export function workoutsPanel(d) {
   };
   const cur = inRange(s, e), a = withHr(cur), b = cr ? withHr(inRange(cr[0], cr[1])) : null;
   const showPace = st.wType === 'Running' || st.wType === 'Walking';
-  const pace = (x) => (x?.pace == null ? '無法計算' : `${Math.floor(x.pace)} 分 ${String(Math.round((x.pace % 1) * 60)).padStart(2, '0')} 秒／km`);
+  const pace = (x) => (x?.pace == null ? '無法計算' : `${S.paceStr(x.pace * 60)} /km`);
   const row = (n, f) => [n, f(a), ...(b ? [f(b)] : [])];
   const rows = [
     row('次數', (x) => `${x.count} 次`),

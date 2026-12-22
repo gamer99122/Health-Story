@@ -1,13 +1,10 @@
 // 白話故事：把統計結果寫成一般人看得懂的句子。不碰 DOM，可在 Node 測試。
 // 規格限制：只描述資料。不做診斷、不判斷好壞、不做因果推論。可列出公開參考範圍並註明出處，但不據此下判定。
+import { dur } from './format.js';
+
 const nf0 = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 const nfd = (d) => new Intl.NumberFormat('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const SAME_PCT = 3; // 相對變化小於 3% 視為「差不多」，全站一致
-
-export function hm(min) {
-  const r = Math.round(min), h = Math.floor(r / 60), m = r % 60;
-  return h ? (m ? `${h} 小時 ${m} 分` : `${h} 小時`) : `${m} 分`;
-}
 
 // 和比較期相比的白話片語；words 例如 ['多', '少']、['高', '低']
 // abs：改用絕對差門檻判斷「差不多」（百分比型指標用百分點、接近 0 的溫度偏差等，相對百分比沒有意義）
@@ -78,15 +75,15 @@ export function recentStories({ sleep: sl, activity: ac, heart: hr }) {
   if (sl) {
     const text = [];
     if (sl.n >= 14) {
-      text.push(`一半的晚上睡 ${hm(sl.range[0])}～${hm(sl.range[1])}，一般一晚${against(sl.med, sl.prev, '前 28 晚', hm)}。`);
+      text.push(`一半的晚上睡 ${dur(sl.range[0])}～${dur(sl.range[1])}，一般一晚${against(sl.med, sl.prev, '前 28 晚', dur)}。`);
     }
     if (sl.n) {
       text.push(`通常 ${sl.bed} 左右睡、${sl.wake} 左右起床。`);
     }
     if (sl.n >= 14 && sl.bedSpan) {
-      text.push(`一半的晚上在 ${sl.bedSpan.from}～${sl.bedSpan.to} 之間睡著，前後相隔約 ${hm(sl.bedSpan.min)}。`);
+      text.push(`一半的晚上在 ${sl.bedSpan.from}～${sl.bedSpan.to} 之間睡著，前後相隔約 ${dur(sl.bedSpan.min)}。`);
     }
-    out.push({ key: 'sleep', title: '睡眠（近 28 晚）', big: sl.n ? hm(sl.med) : '沒有紀錄', unit: sl.n ? '一般一晚（中位數）' : '', text, note: `有紀錄 ${sl.n}／28 晚` });
+    out.push({ key: 'sleep', title: '睡眠（近 28 晚）', big: sl.n ? dur(sl.med) : '沒有紀錄', unit: sl.n ? '一般一晚（中位數）' : '', text, note: `有紀錄 ${sl.n}／28 晚` });
   }
   if (ac) {
     const { exercise: ex, steps } = ac, text = [];
@@ -150,17 +147,17 @@ export function buildStories(ctx) {
   }
   const sl = ctx.sleep;
   if (sl?.valid) {
-    const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${hm(sl.med)}`, versus(sl.med, sl.prev, cmp, hm)) + '。';
-    const wk = weekendLine(sl.weekend, sl.weekday, hm, '週五、週六晚上一晚', '週五、週六晚上和其他晚上睡得差不多。');
+    const t = `你通常在 ${sl.bed} 左右睡、${sl.wake} 左右起床，` + join(`一晚大約睡 ${dur(sl.med)}`, versus(sl.med, sl.prev, cmp, dur)) + '。';
+    const wk = weekendLine(sl.weekend, sl.weekday, dur, '週五、週六晚上一晚', '週五、週六晚上和其他晚上睡得差不多。');
     // 時刻差（分鐘，正值＝週末較晚）；相差不到 5 分鐘視為差不多，相對百分比對時刻沒有意義
-    const shift = (v) => versus(v, 0, '平日', hm, ['晚', '早'], 5);
+    const shift = (v) => versus(v, 0, '平日', dur, ['晚', '早'], 5);
     const late = sl.bedShift == null || sl.wakeShift == null ? '' : `週五、週六晚上的入睡時間${shift(sl.bedShift)}，隔天起床時間${shift(sl.wakeShift)}。`;
     out.push({ key: 'sleep', title: '睡眠', text: t + wk + late + few(sl.valid, days) });
   }
   const wo = ctx.workouts;
   if (wo?.count) {
     const times = (v) => `${nf0.format(v)} 次`;
-    let t = join(`${when}你記錄了 ${times(wo.count)}運動，加起來大約 ${hm(wo.dur)}`, versus(wo.count, wo.prev, cmp, times)) + '。';
+    let t = join(`${when}你記錄了 ${times(wo.count)}運動，加起來大約 ${dur(wo.dur)}`, versus(wo.count, wo.prev, cmp, times)) + '。';
     if (wo.topName) {
       t += `最常做的是${wo.topName}（${times(wo.topCount)}）。`;
     }

@@ -5,6 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildZip, xmlDoc, rec } from './synth.mjs';
 
 const [browser, url, bigZip] = process.argv.slice(2);
@@ -61,10 +62,12 @@ const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
 });
 const version = (await send('Browser.getVersion')).product;
 
-const requests = [];
+const requests = [], errors = [];
 let workerSessions = 0;
 listeners.push((m) => {
-  if (m.method === 'Network.requestWillBeSent') {
+  if (m.method === 'Runtime.exceptionThrown') {
+    errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  } else if (m.method === 'Network.requestWillBeSent') {
     requests.push({ url: m.params.request.url, method: m.params.request.method });
   } else if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.type === 'worker') {
     // 背景工作執行緒也監聽網路（健康資料在這裡解析）
@@ -270,7 +273,56 @@ try {
   const safe = await tab.eval(`!window.__pwned && !document.querySelector('#report img') && document.getElementById('panel').textContent.includes('<img src=x')`);
   ok('來源含 HTML 以純文字顯示', safe);
 
-  // 9. 網路：除了網站本身的靜態檔，沒有其他請求
+  // 9. 虛構展示資料：手機與桌面寬度、簡單與專業模式逐一打開每個頁籤，不得出錯、空白、出現 NaN 等字樣或橫向跑版
+  const demo = path.join(tmp, 'demo.zip');
+  execFileSync(process.execPath, [fileURLToPath(new URL('./demo.mjs', import.meta.url)), demo]);
+  await tab.setFile(demo);
+  await tab.waitFor(`${reportShown} && document.querySelectorAll('#tabs button').length > 5`, 30000);
+  errors.length = 0;
+  const bad = [];
+  let opened = 0;
+  for (const width of [390, 1280]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 600 }, tab.sessionId);
+    for (const mode of ['簡單', '專業']) {
+      for (const id of await tab.eval(`[...document.querySelectorAll('#tabs button')].map((b) => b.id)`)) {
+        const problem = await tab.eval(`(() => {
+          document.getElementById('${id}').click();
+          const box = document.getElementById('${id}' === 'tab-overview' ? 'overview' : 'panel');
+          return [box.innerText.trim().length < 20 && '空白', /NaN|undefined|Infinity|\\[object/.test(box.innerText) && '異常字樣', document.documentElement.scrollWidth > innerWidth && '橫向跑版'].filter(Boolean).join('、');
+        })()`);
+        opened++;
+        if (problem !== '') {
+          bad.push(`${width} ${mode} ${id}：${problem ?? '執行失敗'}`);
+        }
+      }
+      await tab.eval(`document.getElementById('modeBtn').click()`);
+    }
+  }
+  ok('每個頁籤都能正常顯示', opened >= 40 && !bad.length && !errors.length, { opened, bad, errors });
+
+  // 10. 逐字輸入年份途中的 0202 年不採用，期間維持不變
+  const kept = await tab.eval(`(() => {
+    // 採用自訂期間時，「今年」等期間按鈕會取消選取
+    const p = document.getElementById('pStart'), pressed = () => document.querySelector('#quick [aria-pressed="true"]')?.textContent, before = pressed();
+    p.value = '0202-01-01';
+    p.dispatchEvent(new Event('change'));
+    return !!before && pressed() === before;
+  })()`);
+  ok('輸入年份途中不重畫', kept);
+
+  // 11. 保存格式改版後重新整理：回首頁並說明要重新選檔
+  await tab.eval(`new Promise((done) => {
+    const open = indexedDB.open('health-report', 1);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ v: -1 }, 'last');
+      tx.oncomplete = () => { open.result.close(); done(); };
+    };
+  })`);
+  await reload();
+  ok('保存格式改版時提示重新選檔', await tab.eval(`${homeShown} && !document.getElementById('homeError').hidden && document.getElementById('homeError').textContent.includes('重新選擇')`));
+
+  // 12. 網路：除了網站本身的靜態檔，沒有其他請求
   const origin = new URL(url).origin;
   const foreign = requests.filter((r) => !r.url.startsWith(origin) && r.url !== 'about:blank' && !r.url.startsWith('data:'));
   const nonGet = requests.filter((r) => r.method !== 'GET');

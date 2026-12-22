@@ -71,7 +71,6 @@ table.wk td.pick { font-weight: 700; background: color-mix(in srgb, var(--s1) 16
 .chartbox .prev { stroke: var(--ink2); stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
 .chartbox .ma { stroke: var(--ink); stroke-width: 2; fill: none; }
 .chartbox .dot { fill: var(--c, var(--s1)); stroke: var(--surface); stroke-width: 2; }
-.chartbox .cross { stroke: var(--ink2); stroke-width: 1; }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .88rem; color: var(--ink2); margin: 4px 8px; }
 .legend i { display: inline-block; width: 24px; height: 0; border-top: 2px solid var(--c, var(--s1)); vertical-align: middle; margin-right: 6px; }
 .legend i.prev { border-top: 2px dashed var(--ink2); } .legend i.ma { border-color: var(--ink); }
@@ -207,7 +206,6 @@ body:not(.simple) .simple-only { display: none !important; }
 .donut + .ring-list i { background: var(--c); } .donut + .ring-list b { font-size: 1rem; text-align: right; }
 .ring-list b { font-size: 1.3rem; } .ring-list small { color: var(--ink2); }
 .chart-title { margin: 14px 0 0; font-size: .9rem; color: var(--ink2); }
-.story-meters { display: flex; flex-direction: column; gap: 6px; }
 details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .drop { transition: border-color .15s ease-out, background-color .15s ease-out; }
 .drop.over { background: var(--page); }

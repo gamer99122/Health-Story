@@ -544,7 +544,10 @@ export function defaultMaxHr(age, workouts) {
 }
 
 // 配速（秒／km）顯示成 分:秒
-export const paceStr = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+export const paceStr = (sec) => {
+  const s = Math.round(sec); // 先取整秒再拆，否則 359.7 會變成 5:60
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 // 運動日的規律：有運動的天數、最長連續運動天數（含結束日）、最長連續沒運動天數；days 為各次運動的整數日
 export function workoutStreaks(days, start, end) {

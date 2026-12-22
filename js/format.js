@@ -4,8 +4,8 @@ import * as S from './stats.js';
 const nfs = {};
 export const nf = (d) => (nfs[d] ??= new Intl.NumberFormat('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }));
 export function dur(min) {
-  const r = Math.round(min);
-  return r < 60 ? `${r} 分` : `${Math.floor(r / 60)} 小時 ${String(r % 60).padStart(2, '0')} 分`;
+  const r = Math.round(min), h = Math.floor(r / 60), m = r % 60;
+  return h ? (m ? `${h} 小時 ${m} 分` : `${h} 小時`) : `${m} 分`;
 }
 export const fmt = (m, v) => (v == null ? '無紀錄' : m.kind === 'sleep' ? dur(v) : m.kind === 'event' ? `${nf(0).format(v)} 次` : `${nf(m.digits ?? 2).format(v)}${m.unit ? ' ' + m.unit : ''}`);
 export function fmtDiff(m, c) {

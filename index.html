@@ -79,8 +79,8 @@
     <nav id="tabs" class="tabs" role="tablist" aria-label="報表頁籤"></nav>
     <div class="period" role="group" aria-label="期間">
       <div class="quick" id="quick"></div>
-      <label>起 <input type="date" id="pStart"></label>
-      <label>迄 <input type="date" id="pEnd"></label>
+      <label>起 <input type="date" id="pStart" min="1900-01-01" max="2100-12-31"></label>
+      <label>迄 <input type="date" id="pEnd" min="1900-01-01" max="2100-12-31"></label>
       <label>比較
         <select id="cmp">
           <option value="prev">前一段等長期間</option>
@@ -89,7 +89,7 @@
           <option value="off">不比較</option>
         </select>
       </label>
-      <label id="cmpCustomWrap" hidden>比較起日 <input type="date" id="cmpStart"></label>
+      <label id="cmpCustomWrap" hidden>比較起日 <input type="date" id="cmpStart" min="1900-01-01" max="2100-12-31"></label>
       <label class="pro">圖表粒度
         <select id="tGran">
           <option value="day">日</option>
@@ -130,7 +130,7 @@
       <button type="button" id="dayClose">關閉</button>
     </div>
     <div class="controls">
-      <label>日期 <input type="date" id="dayDate"></label>
+      <label>日期 <input type="date" id="dayDate" min="1900-01-01" max="2100-12-31"></label>
       <button type="button" id="dayPrev">前一天</button>
       <button type="button" id="dayNext">後一天</button>
     </div>

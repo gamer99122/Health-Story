@@ -50,7 +50,7 @@ test('年度回顧：睡眠用中位數，過長的紀錄不當成最久的一�
   assert.match(p.lines[0], /20 晚合計，含午睡等其他時段 1 小時 30 分（1 天）/);
   assert.match(p.lines[1], /7 小時 30 分（中位數）/);
   assert.match(p.lines[2], /23:00 左右睡、07:00 左右起床/);
-  assert.match(p.lines[3], /1\/6（二）醒來那晚，9 小時 00 分/);
+  assert.match(p.lines[3], /1\/6（二）醒來那晚，9 小時。/);
   assert.deepEqual(p.clock, { bed: 660, wake: 1140 }); // 從中午起算的分鐘：23:00、07:00
 });
 

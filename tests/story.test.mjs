@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStories, recentStories, versus, hm, PLAIN, baselineSentence } from '../js/story.js';
+import { buildStories, recentStories, versus, PLAIN, baselineSentence } from '../js/story.js';
+import { dur } from '../js/format.js';
 
 const base = { when: '今年', cmp: '去年同期', days: 100 };
 const steps = (v) => `${v} 步`;
@@ -15,8 +16,7 @@ test('比較措辭：多、少、差不多、沒有資料', () => {
   assert.equal(versus(5000, null, '去年同期', steps), '去年同期沒有資料可比較');
   assert.equal(versus(5000, 4000, null, steps), '');
   assert.equal(versus(65, 60, '去年同期', (v) => `${v} 下`, ['高', '低']), '比去年同期高 5 下');
-  assert.equal(hm(476), '7 小時 56 分');
-  assert.equal(hm(45), '45 分');
+  assert.deepEqual([476, 365, 480, 45].map(dur), ['7 小時 56 分', '6 小時 5 分', '8 小時', '45 分']);
 });
 
 test('沒有資料的主題整則略過，資料少時加註', () => {

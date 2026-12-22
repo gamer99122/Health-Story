@@ -1789,9 +1789,11 @@ $('topBtn').onclick = () => {
   scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   document.querySelector('#tabs [aria-selected="true"]')?.focus({ preventScroll: true }); // 按鈕隨後會隱藏，鍵盤焦點移回頁籤
 };
-$('pickBtn').onclick = () => $('file').click();
+$('pickBtn').onclick = $('changeBtn').onclick = () => {
+  $('file').value = ''; // 否則重選同一路徑的檔案（例如新匯出的蓋掉舊的）不會觸發 change
+  $('file').click();
+};
 $('yearBtn').onclick = () => openYear(yearReviews());
-$('changeBtn').onclick = () => $('file').click();
 $('file').onchange = () => {
   if ($('file').files[0]) {
     start($('file').files[0]);
@@ -1827,8 +1829,10 @@ drop.addEventListener('drop', (e) => {
   }
   start(fs[0]);
 });
+// 逐字輸入年份時，瀏覽器會先送出 0002、0020、0202 年；超出 min／max 的不採用，否則會畫出上千年的圖而卡住
+const dayFrom = (id) => ($(id).validity.valid ? S.parseDay($(id).value) : NaN);
 const dateInput = () => {
-  let a = S.parseDay($('pStart').value), b = S.parseDay($('pEnd').value);
+  let a = dayFrom('pStart'), b = dayFrom('pEnd');
   if (!Number.isFinite(a) || !Number.isFinite(b)) {
     return;
   }
@@ -1849,7 +1853,7 @@ $('cmp').onchange = () => {
   render();
 };
 $('cmpStart').onchange = () => {
-  const d = S.parseDay($('cmpStart').value);
+  const d = dayFrom('cmpStart');
   if (Number.isFinite(d)) {
     st.cmpStart = d;
     render();
@@ -1878,7 +1882,7 @@ $('dayCancel').onclick = () => {
   $('dayError').hidden = false;
 };
 $('dayDate').onchange = () => {
-  const d = S.parseDay($('dayDate').value);
+  const d = dayFrom('dayDate');
   if (Number.isFinite(d)) {
     dayState.d = d;
     runScan();
@@ -1900,6 +1904,8 @@ loadLast().then((rec) => {
   }
   if (rec.v !== SAVE_V) {
     forgetLast();
+    $('homeError').textContent = '網站已更新，上次保存的分析結果不能沿用，請重新選擇 ZIP。';
+    $('homeError').hidden = false;
     return;
   }
   try {

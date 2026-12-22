@@ -177,7 +177,7 @@ function dayGrid({ year, s, e, level, bySteps }) {
       cells.push(h('i', { class: out ? 'out' : v == null ? 'health-empty' : `health-level-${v}` }));
     }
   }
-  const what = bySteps ? '顏色越深，那天步數越多；斜線是沒有步數紀錄。' : '實色是有運動的日子。';
+  const what = bySteps ? '顏色越亮，那天步數越多；斜線是沒有步數紀錄。' : '實色是有運動的日子。';
   return [
     h('div', { class: 'year-grid', role: 'img', 'aria-label': `全年每日圖，每列一個月。${what}` }, cells),
     h('p', { class: 'muted' }, `每列一個月、每格一天。${what}`),

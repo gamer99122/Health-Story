@@ -457,6 +457,7 @@ test('運動沒有心率樣本時用 WorkoutStatistics，兩者都沒有則為 n
 
 test('運動規律與每週配速', () => {
   assert.equal(paceStr(330), '5:30');
+  assert.equal(paceStr(359.7), '6:00');
   // 第 1、2、3 天連續，第 7 天單獨；期間 1–10 天
   const r = workoutStreaks([1, 2, 3, 3, 7], 1, 10);
   assert.deepEqual(r, { active: 4, days: 10, longestRun: 3, runEnd: 3, longestGap: 3 });

@@ -5,7 +5,7 @@ import { buildStories, recentStories, versus, PLAIN, baselineSentence } from './
 import { fitWindow, trendBuckets } from './trend.js';
 import { $, h, sv, table, tint } from './dom.js';
 import { nf, dur, fmt, fmtDiff, fmtDay, fmtDayW, fmtRange, clock, fromNoon, localTime, md, wd } from './format.js';
-import { padOf, niceMax, gauge, meter, hbars, barChart, pointLine, ringsChart } from './charts.js';
+import { padOf, niceMax, gauge, meter, hbars, pointLine, ringsChart } from './charts.js';
 import { bindWorkouts, workoutsPanel } from './workouts.js';
 
 // ---------- 指標與頁籤 ----------
@@ -595,7 +595,7 @@ function metricDetails(m, ser, s, e) {
   } else {
     out.push(h('p', { class: 'chart-title' }, `最近 ${recent.length} 天`),
       ['sum', 'dur'].includes(m.kind)
-        ? barChart(recent.map(([d, x]) => ({ label: md(d), v: x.v, text: f(x.v) })), `${plainLabel(m)}，最近每天`)
+        ? hbars(recent.map(([d, x]) => ({ label: wd(d), v: x.v, text: f(x.v) })), `${plainLabel(m)}，最近每天`)
         : pointLine(recent.map(([d, x]) => ({ d, v: x.v })), recent[0][0], recent[recent.length - 1][0], f, `${plainLabel(m)}，最近每天`));
   }
   if ((['sum', 'dur'].includes(m.kind) || (m.kind === 'avg' && !m.lowFreq)) && days.length >= 14) {
@@ -679,7 +679,7 @@ function ringsSimple(s, e) {
     chart: h('div', {},
       ringsChart([['活動', r.move, 'r1'], ['運動', r.exercise, 'r2'], ['站立', r.stand, 'r3']], r.all[1] ? [`${pct(r.all)}%`, '三圈全達'] : null),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月三圈全完成的天數' : gran === 'week' ? '每週三圈全完成的天數' : '每天是否三圈全完成'),
-      tint(barChart(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'), 'var(--s3)')),
+      tint(hbars(months.map((x) => ({ label: x.label, v: x.n, text: `${x.n} 天` })), '各時段三圈全完成的天數'), 'var(--s3)')),
   };
 }
 
@@ -780,8 +780,7 @@ function sleepRange({ med, range: [q1, q3] }) {
 function storyPanel() {
   const [s, e] = st.range;
   const gran = e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day';
-  const lbl = (b) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));
-  const bars = (ser, txt, key = 'v') => S.buckets(ser, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b[key] : null, text: b.n ? txt(b[key]) : '' }));
+  const bars = (ser, txt, key = 'v') => S.buckets(ser, s, e, gran).map((b) => ({ label: granLbl(b, gran), v: b.n ? b[key] : null, text: b.n ? txt(b[key]) : '無紀錄' }));
   const stat = (key) => {
     const m = METRICS.get(key);
     if (!m || !hasData(m)) {
@@ -797,14 +796,14 @@ function storyPanel() {
   if (stp) {
     const w = S.weekdayStats(stp.ser, s, e);
     ctx.steps = { valid: stp.cur.valid, mean: stp.cur.mean, prev: stp.prevV, best: stp.cur.max && { date: md(stp.cur.max.d), v: stp.cur.max.v }, weekday: w.weekday, weekend: w.weekend };
-    charts.steps = tint(barChart(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數'), METRICS.get(Q + 'StepCount').color);
+    charts.steps = tint(hbars(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數'), METRICS.get(Q + 'StepCount').color);
     links.steps = 'activity';
   }
   const eng = stat(Q + 'ActiveEnergyBurned');
   if (eng) {
     const w = S.weekdayStats(eng.ser, s, e);
     ctx.energy = { valid: eng.cur.valid, mean: eng.cur.mean, prev: eng.prevV, weekday: w.weekday, weekend: w.weekend };
-    charts.energy = tint(barChart(bars(eng.ser, (v) => `${nf(0).format(v)} kcal`), '各時段平均每天活動消耗熱量'), METRICS.get(Q + 'ActiveEnergyBurned').color);
+    charts.energy = tint(hbars(bars(eng.ser, (v) => `${nf(0).format(v)} kcal`), '各時段平均每天活動消耗熱量'), METRICS.get(Q + 'ActiveEnergyBurned').color);
     links.energy = 'activity';
   }
   const slp = stat('sleep');
@@ -812,7 +811,7 @@ function storyPanel() {
     const sc = S.sleepClock(slp.ser, s, e);
     const wk = S.sleepWeekSplit(slp.ser, s, e); // 與睡眠頁同一規則：兩邊都至少 3 晚才比較
     ctx.sleep = { valid: slp.cur.valid, med: slp.cur.med, prev: slp.prevV, bed: clock(sc.bed), wake: clock(sc.wake), weekday: wk?.weekday.asleep ?? null, weekend: wk?.weekend.asleep ?? null, bedShift: wk ? wk.weekend.bed - wk.weekday.bed : null, wakeShift: wk ? wk.weekend.wake - wk.weekday.wake : null };
-    charts.sleep = tint(barChart(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
+    charts.sleep = tint(hbars(bars(slp.ser, dur, 'med'), '各時段一般一晚睡多久（中位數）'), METRICS.get('sleep').color);
     links.sleep = 'sleep';
   }
   const inR = (a, b) => data.workouts.filter((w) => w.day >= a && w.day <= b);
@@ -834,7 +833,7 @@ function storyPanel() {
     }
     const wkRate = e - s + 1 >= 14;
     ctx.workouts = { weekday: wkRate ? nWo[0] / nDays[0] : null, weekend: wkRate ? nWo[1] / nDays[1] : null, count: wos.length, prev: cr && data.workouts.some((w) => w.day >= cr[0] && w.day <= cr[1]) ? inR(cr[0], cr[1]).length : null, dur: S.workoutStats(wos).dur, topName: workoutName(top), topCount: counts[top] };
-    charts.workouts = tint(barChart(S.buckets(perDay, s, e, gran).map((b) => ({ label: lbl(b), v: b.n ? b.sum : 0, text: `${b.n ? b.sum : 0} 次` })), '各時段運動次數'), 'var(--s2)');
+    charts.workouts = tint(hbars(S.buckets(perDay, s, e, gran).filter((b) => gran !== 'day' || b.n).map((b) => ({ label: granLbl(b, gran), v: b.n ? b.sum : 0, text: `${b.n ? b.sum : 0} 次` })), '各時段運動次數'), 'var(--s2)');
     links.workouts = 'workouts';
   }
   const rhr = stat(Q + 'RestingHeartRate');
@@ -908,7 +907,8 @@ function baselineTile() {
     h('h3', {}, `近 90 天和過去一年平均比（${fmtRange(a)} 對 ${fmtRange(b)}）`), h('ul', {}, items)) : null;
 }
 const simpleGran = (s, e) => (e - s > 92 ? 'month' : e - s > 31 ? 'week' : 'day');
-const granLbl = (b, gran) => (gran === 'month' ? `${+b.k.slice(5)}月` : md(b.from));
+// 期間跨年時月份加上年份，才分得出是哪一年
+const granLbl = (b, gran) => (gran !== 'month' ? md(b.from) : fmtDay(st.range[0]).slice(0, 4) === fmtDay(st.range[1]).slice(0, 4) ? `${+b.k.slice(5)}月` : b.k.replace('-', '/'));
 
 // 每個指標區塊開頭的一句白話
 function leadText(m) {

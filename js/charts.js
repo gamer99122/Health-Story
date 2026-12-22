@@ -44,8 +44,7 @@ export const meter = (label, [a, b], color) => {
   return h('div', { class: 'meter-row' }, ring, h('span', {}, label), h('span', { class: 'num' }, b ? `${Math.round((a / b) * 100)}%` : '—'));
 };
 
-// 單一序列長條圖：不需圖例，最高的一根直接標數值
-// 類別少、每項都要標數值時用的橫條清單（HTML 排版，手機上數值不會互相重疊）
+// 橫條清單：每一列都寫出數值（HTML 排版，手機上數值不會互相重疊）
 // from（選填）為長條的起點，用來畫一段接一段的累計
 export function hbars(items, aria) {
   const max = Math.max(0, ...items.map((x) => (x.from ?? 0) + (x.v ?? 0))) || 1;
@@ -59,31 +58,6 @@ export function hbars(items, aria) {
     return h('div', { class: 'drow', role: 'listitem', 'aria-label': `${x.label}：${x.text || '無紀錄'}` },
       h('span', { class: 'dlab', title: x.label }, x.label), h('div', { class: 'dtrack bar', 'aria-hidden': 'true' }, bar), h('span', { class: 'dval' }, x.text));
   }));
-}
-
-export function barChart(items, aria) {
-  const W = 600, H = 170, T = 24, B = 22, n = items.length;
-  const max = Math.max(0, ...items.map((x) => x.v ?? 0)) || 1;
-  const bw = W / n, gap = Math.min(10, bw * 0.3);
-  const hi = items.reduce((a, x, i) => (x.v != null && (a < 0 || x.v > items[a].v) ? i : a), -1);
-  const every = Math.ceil(n / 12);
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'bars', role: 'img', 'aria-label': aria });
-  items.forEach((x, i) => {
-    const bx = i * bw + gap / 2, w = bw - gap, cx = bx + w / 2;
-    if (x.v != null) {
-      const hgt = Math.max(1, ((H - T - B) * x.v) / max);
-      const r = sv('rect', { class: i === hi ? 'bar hi' : 'bar', x: bx, y: H - B - hgt, width: w, height: hgt, rx: Math.min(4, w / 2) });
-      r.append(sv('title', {}, `${x.label}：${x.text}`));
-      svg.append(r);
-      if (i === hi) {
-        svg.append(sv('text', { class: 'axis val', y: H - B - hgt - 7, ...edgeAnchor(cx, W, bx, bx + w) }, `最高 ${x.text}`));
-      }
-    }
-    if (i % every === 0) {
-      svg.append(sv('text', { class: 'axis', x: cx, y: H - 5, 'text-anchor': 'middle' }, x.label));
-    }
-  });
-  return h('div', { class: 'chartbox story-chart' }, svg);
 }
 
 // 依日期位置連接各點，不因中間沒資料而斷線；上下留白避免放大小變化；標出第一點與最後一點
@@ -119,6 +93,22 @@ export function pointLine(pts, s, e, txt, aria, hiName = '最高') {
     svg.append(sv('text', { class: 'axis val', y: y(top.v) - 10, ...edgeAnchor(x(top.d), W, x(top.d) - 6, x(top.d) + 6) }, `${hiName} ${txt(top.v)}`));
   }
   return h('div', { class: 'chartbox story-chart' }, svg);
+}
+
+// 圓環圖：各項占全部的比例；旁邊列出名稱、數值與百分比，不只靠顏色辨識。items：[{ label, v, text, color }]，center：[大字, 小字]
+export function donut(items, center) {
+  const arcs = items.filter((x) => x.v > 0), gap = arcs.length > 1 ? 0.8 : 0;
+  const total = items.reduce((a, x) => a + x.v, 0) || 1;
+  const svg = sv('svg', { viewBox: '0 0 200 200', class: 'rings donut', 'aria-hidden': 'true', focusable: 'false' });
+  let from = 0;
+  for (const x of arcs) {
+    const p = (x.v / total) * 100;
+    svg.append(tint(sv('circle', { class: 'arc', cx: 100, cy: 100, r: 84, pathLength: 100, 'stroke-dasharray': `${Math.max(0.4, p - gap).toFixed(2)} 100`, transform: `rotate(${(from * 3.6 - 90).toFixed(2)} 100 100)` }), x.color));
+    from += p;
+  }
+  svg.append(sv('text', { class: 'center', x: 100, y: 104, 'text-anchor': 'middle' }, center[0]), sv('text', { class: 'center-sub', x: 100, y: 124, 'text-anchor': 'middle' }, center[1]));
+  return h('div', { class: 'ring-wrap' }, svg, h('ul', { class: 'ring-list' }, items.map((x) =>
+    h('li', {}, tint(h('i'), x.color), h('span', {}, x.label), h('b', {}, x.text), h('small', {}, `${Math.round((x.v / total) * 100)}%`)))));
 }
 
 // 同心圓環：每圈長度 = 完成比例；旁邊直接列出名稱與數字，不只靠顏色辨識

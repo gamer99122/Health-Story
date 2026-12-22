@@ -181,9 +181,7 @@ body:not(.simple) .simple-only { display: none !important; }
 .story .link { align-self: flex-start; margin-top: auto; }
 .story .spark { height: 60px; }
 .story-chart svg { min-width: 0 !important; }
-.bars .bar { fill: var(--c, var(--s1)); opacity: .55; transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.3,.7,.4,1) both; }
-.bars .bar.hi { opacity: 1; }
-.bars .val, .points .val { fill: var(--ink); font-weight: 600; }
+.points .val { fill: var(--ink); font-weight: 600; }
 .points .dot { animation: fade .5s ease-out .5s both; }
 .points .dot.sm { stroke: none; }
 .story-chart .axis { font-size: 13px; }
@@ -202,6 +200,8 @@ body:not(.simple) .simple-only { display: none !important; }
 .ring-list li { display: contents; }
 .ring-list i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .ring-list i.r1 { background: var(--s8); } .ring-list i.r2 { background: var(--s3); } .ring-list i.r3 { background: var(--s1); }
+.donut .arc { stroke: var(--c); stroke-width: 26; stroke-linecap: butt; }
+.donut + .ring-list i { background: var(--c); } .donut + .ring-list b { font-size: 1rem; text-align: right; }
 .ring-list b { font-size: 1.3rem; } .ring-list small { color: var(--ink2); }
 .chart-title { margin: 14px 0 0; font-size: .9rem; color: var(--ink2); }
 .story-meters { display: flex; flex-direction: column; gap: 6px; }

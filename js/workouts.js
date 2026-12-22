@@ -6,7 +6,7 @@ import * as S from './stats.js';
 import { buildStories } from './story.js';
 import { h, sv, table, tint } from './dom.js';
 import { nf, dur, md, wd, localTime, fmtDay, fmtRange } from './format.js';
-import { hbars, barChart, pointLine } from './charts.js';
+import { hbars, donut, pointLine } from './charts.js';
 
 let st, render, action, simpleGran, granLbl, cmpRange, whenText, cmpLabel, data;
 export function bindWorkouts(ctx) {
@@ -14,6 +14,8 @@ export function bindWorkouts(ctx) {
 }
 
 // ---------- 運動 ----------
+// 每月（週、日）合計，每段一列；逐日時略過沒運動的日子
+const sumRows = (ser, s, e, gran) => S.buckets(ser, s, e, gran).filter((x) => gran !== 'day' || x.sum > 0).map((x) => ({ label: granLbl(x, gran), v: x.sum }));
 // 運動頁簡單模式的細節：各類型整理、加起來的時間、星期與時段、亮點、最近幾次
 function workoutsSimple(all, types, s, e, gran) {
   const out = [];
@@ -29,7 +31,7 @@ function workoutsSimple(all, types, s, e, gran) {
     mins.set(w.day, { v: (mins.get(w.day)?.v ?? 0) + w.dur });
   }
   out.push(h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動加起來的時間' : gran === 'week' ? '每週運動加起來的時間' : '每天運動加起來的時間'),
-    barChart(S.buckets(mins, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: dur(x.sum) })), '各時段運動加起來的時間'));
+    hbars(sumRows(mins, s, e, gran).map((x) => ({ ...x, text: dur(x.v) })), '各時段運動加起來的時間'));
 
   const byWd = Array(7).fill(0);
   const slots = [['清晨', 5, 8], ['上午', 8, 12], ['中午', 12, 14], ['下午', 14, 18], ['傍晚', 18, 21], ['晚上', 21, 29]];
@@ -42,7 +44,7 @@ function workoutsSimple(all, types, s, e, gran) {
   out.push(h('p', { class: 'chart-title' }, '星期幾運動'),
     hbars([...'一二三四五六日'].map((c, i) => ({ label: `週${c}`, v: byWd[i], color: i >= 5 ? 'var(--s2)' : null, text: `${byWd[i]} 次` })), '星期幾運動的次數（週六、週日為橘色）'),
     h('p', { class: 'chart-title' }, `幾點開始運動（${slots.map(([n, a, b]) => `${n} ${a % 24}–${b % 24}`).join('、')} 點）`),
-    hbars(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次` })), '各時段開始運動的次數'));
+    donut(slots.map(([n], i) => ({ label: n, v: bySlot[i], text: `${bySlot[i]} 次`, color: `var(--s${[1, 3, 4, 5, 7, 2][i]})` })), [String(all.length), '次運動']));
 
   const longest = all.reduce((a, w) => (w.dur > a.dur ? w : a), all[0]);
   const far = all.filter((w) => w.km).reduce((a, w) => (!a || w.km > a.km ? w : a), null);
@@ -62,6 +64,18 @@ const TYPE_COLOR = {
   Running: 'var(--s1)', Cycling: 'var(--s2)', Walking: 'var(--s3)', TraditionalStrengthTraining: 'var(--s4)', FunctionalStrengthTraining: 'var(--s5)',
   Hiking: 'var(--s6)', Swimming: 'var(--s7)', HighIntensityIntervalTraining: 'var(--s8)',
 };
+// 各種運動占全部次數的圓環；超過 8 種時，第 8 種起合併成「其他運動」，加起來才會等於總次數
+function typeDonut(types, byType, total) {
+  const shown = types.length > 8 ? types.slice(0, 7) : types;
+  const items = shown.map((t) => ({ label: workoutName(t), v: byType[t], color: TYPE_COLOR[t] }));
+  const rest = total - items.reduce((a, x) => a + x.v, 0);
+  if (rest) {
+    items.push({ label: '其他運動', v: rest });
+  }
+  // 沒有固定顏色的類型用深淺不同的灰，相鄰才分得開
+  let gray = 0;
+  return donut(items.map((x) => ({ ...x, text: `${x.v} 次`, color: x.color ?? `color-mix(in srgb, var(--ink2) ${[100, 60, 80, 40][gray++ % 4]}%, var(--surface))` })), [String(total), '次運動']);
+}
 // ---------- 運動心率與區間 ----------
 const maxHrInfo = () => (st.maxHr ? { v: st.maxHr, basis: '你自己設定的值' } : S.defaultMaxHr(data.age, data.workouts));
 // 標籤只放編號（欄寬有限）；各區間的 bpm 範圍列在 mxNote
@@ -88,11 +102,11 @@ function hrTotals(list, mx) {
   }
   return { n, avg: w8 ? sum / w8 : null, max, zones, zoneTotal: zones.reduce((a, x) => a + x, 0) };
 }
-const timeBars = (items, aria) => {
-  const tot = items.reduce((a, x) => a + x.sec, 0) || 1;
-  return hbars(items.map((x) => ({ label: x.label, v: x.sec, color: x.color, text: `${hrSec(x.sec)}（${nf(0).format((x.sec / tot) * 100)}%）` })), aria);
+// 各心率區間占的時間；中間寫合計，滿 1 小時用小時、不滿用分鐘
+const zoneDonut = (zones) => {
+  const min = zones.reduce((a, x) => a + x, 0) / 60;
+  return donut(zones.map((sec, i) => ({ label: zoneName(i), v: sec, text: hrSec(sec), color: `var(--z${i})` })), min >= 60 ? [nf(1).format(min / 60), '小時'] : [nf(0).format(min), '分鐘']);
 };
-const zoneBars = (zones, mx, aria) => timeBars(zones.map((sec, i) => ({ label: zoneName(i), sec, color: `var(--z${i})` })), aria);
 
 // 單次運動的心率曲線（每個點是一小段時間的平均），虛線標出區間界線
 function hrCurve(w, mx) {
@@ -143,7 +157,7 @@ function hrSimple(all) {
   return [
     h('p', { class: 'chart-title' }, '運動時的心率'),
     h('p', { class: 'lead' }, `有心率紀錄的運動共 ${list.length} 次${t.avg != null ? `，平均約 ${nf(0).format(t.avg)} 次／分` : ''}${t.max != null ? `，最高到 ${t.max}` : ''}。`),
-    ...(mx && t.zoneTotal ? [zoneBars(t.zones, mx.v, '運動時心率落在各區間的時間'), h('p', { class: 'muted' }, mxNote(mx) + '要改最大心率，請切到專業模式。')] : []),
+    ...(mx && t.zoneTotal ? [zoneDonut(t.zones),h('p', { class: 'muted' }, mxNote(mx) + '要改最大心率，請切到專業模式。')] : []),
   ];
 }
 
@@ -163,7 +177,7 @@ function hrPro(cur) {
   }
   const t = hrTotals(list, mx?.v);
   if (mx && t.zoneTotal) {
-    out.push(h('p', { class: 'chart-title' }, `本期各心率區間的時間（${list.length} 次運動）`), zoneBars(t.zones, mx.v, '本期運動時心率落在各區間的時間'), h('p', { class: 'muted' }, mxNote(mx) + '每筆心率紀錄算到下一筆為止（最多 60 秒），並截在運動結束前；同一次運動優先使用與運動同來源的紀錄。'));
+    out.push(h('p', { class: 'chart-title' }, `本期各心率區間的時間（${list.length} 次運動）`), zoneDonut(t.zones), h('p', { class: 'muted' }, mxNote(mx) + '每筆心率紀錄算到下一筆為止（最多 60 秒），並截在運動結束前；同一次運動優先使用與運動同來源的紀錄。'));
   }
   return out;
 }
@@ -184,7 +198,7 @@ function onePro(cur) {
   const out = [h('p', { class: 'chart-title' }, '單次運動'), h('div', { class: 'controls' }, h('label', {}, '運動 ', sel))];
   out.push(hrCurve(w, mx?.v));
   if (mx && w.hr.hist) {
-    out.push(h('p', { class: 'chart-title' }, '這次的心率區間'), zoneBars(S.hrZones(w.hr.hist, mx.v), mx.v, '這次運動心率落在各區間的時間'));
+    out.push(h('p', { class: 'chart-title' }, '這次的心率區間'), zoneDonut(S.hrZones(w.hr.hist, mx.v)));
   }
   return out;
 }
@@ -257,10 +271,7 @@ function workoutRhythm(cur, s, e) {
     }
     return m;
   };
-  // 每段一列並寫出數值；逐日時略過沒運動的日子，跨年的月份加上年份
-  const crossYear = fmtDay(s).slice(0, 4) !== fmtDay(e).slice(0, 4);
-  const rowsOf = (f) => S.buckets(sums(f), s, e, gran).filter((x) => gran !== 'day' || x.sum > 0)
-    .map((x) => ({ label: gran === 'month' && crossYear ? x.k.replace('-', '/') : granLbl(x, gran), v: x.sum }));
+  const rowsOf = (f) => sumRows(sums(f), s, e, gran);
   const bars = (title, rows, fmtV) => (rows.some((x) => x.v > 0)
     ? [h('p', { class: 'chart-title' }, title), hbars(rows.map((x) => ({ ...x, text: fmtV(x.v) })), title)] : []);
   const km = (v) => `${nf(1).format(v)} km`, kmRows = rowsOf((w) => w.km);
@@ -342,9 +353,9 @@ export function workoutsPanel(d) {
     h('p', { class: 'lead' }, buildStories({ when: whenText(), cmp: cmpLabel(), days: e - s + 1, workouts: { count: all.length, prev: prevAll, dur: S.workoutStats(all).dur, topName: types[0] && workoutName(types[0]), topCount: byType[types[0]] } })[0]?.text ?? `${whenText()}沒有運動紀錄。`),
     all.length ? [
       h('p', { class: 'chart-title' }, '各種運動的次數'),
-      hbars(types.slice(0, 8).map((t) => ({ label: workoutName(t), v: byType[t], color: TYPE_COLOR[t] ?? 'var(--ink2)', text: `${byType[t]} 次` })), '各種運動的次數'),
+      typeDonut(types, byType, all.length),
       h('p', { class: 'chart-title' }, gran === 'month' ? '每月運動次數' : gran === 'week' ? '每週運動次數' : '每天運動次數'),
-      barChart(S.buckets(perDay, s, e, gran).map((x) => ({ label: granLbl(x, gran), v: x.sum, text: `${x.sum} 次` })), '各時段運動次數'),
+      hbars(sumRows(perDay, s, e, gran).map((x) => ({ ...x, text: `${x.v} 次` })), '各時段運動次數'),
       ...workoutsSimple(all, types, s, e, gran),
       ...(hrSimple(all) ?? []),
     ] : null);

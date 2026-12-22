@@ -1114,7 +1114,7 @@ function sleepExtras(ser, s, e) {
     out.push(h('p', { class: 'muted' }, '部分睡眠紀錄跨越中午被切分到兩晚，輪班或午睡可能分散。'));
   }
   // 分期堆疊柱狀圖
-  const W = 720, H = 200, L = 64, R = 12, T = 8, B = 24;
+  const W = 720, H = 204, L = 64, R = 12, T = 8, B = 28;
   const days = e - s + 1;
   const max = niceMax(Math.max(...nights.map((x) => x.asleep)) / 60) * 60;
   const bw = (W - L - R) / days;
@@ -1478,7 +1478,7 @@ function trendExplorer(initial, choices = null) {
     h('div', { class: 'trend-controls' }, dateLabel, check('比較期間', compare, (value) => { compare = value; }),
       check('7 日移動平均（日圖）', average, (value) => { average = value; }),
       check('你平常的範圍', showBand, (value) => { showBand = value; }), full),
-    h('small', { class: 'muted' }, '點選固定日期，拖曳平移。按住 Shift 並滾動或用雙指縮放。鍵盤可用方向鍵與 ＋／－。'),
+    h('small', { class: 'muted' }, '點選固定日期，拖曳平移，雙指縮放。', h('span', { class: 'wide-hint' }, '也可按住 Shift 並滾動縮放；鍵盤可用方向鍵與 ＋／－。')),
     plots, readout, detail);
   refreshChoices();
   repaint();
@@ -1486,7 +1486,8 @@ function trendExplorer(initial, choices = null) {
 }
 
 function trendPlot(m, current, previous, smoothing, band = null) {
-  const W = 460, H = 172, left = 48, right = 438, top = 12, bottom = 142;
+  // 手機用較窄的畫布，縮放後軸文字才讀得清楚（寬度與 app.css 的 aspect-ratio 一致）
+  const W = matchMedia('(max-width: 600px)').matches ? 330 : 460, H = 172, left = 48, right = W - 22, top = 12, bottom = 142;
   const n = Math.max(current.length, previous?.length ?? 0);
   const bars = ['sum', 'dur', 'event'].includes(m.kind);
   const range = m.key === Q + 'HeartRate';
@@ -1773,7 +1774,7 @@ function heatBlock(m) {
     r.addEventListener('click', () => openDay(m, d));
     svg.append(r);
   }
-  out.push(h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'hm hm0' }), '低'), h('span', {}, h('i', { class: 'hm hm4' }), '高', h('span', { class: 'pro' }, '（依本期五等分）')), h('span', {}, h('i', { class: 'hm hmx' }), '斜紋＝沒有紀錄'), h('span', {}, '點格子看單日明細')));
+  out.push(h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'hm hm0' }), '低'), h('span', {}, h('i', { class: 'hm hm4' }), '高', h('span', { class: 'pro' }, '（依本期五等分）')), h('span', {}, h('i', { class: 'hm hmx' }), '斜紋＝沒有紀錄'), h('span', {}, '每欄一週，由上到下是週一到週日；點格子看單日明細')));
   out.push(h('div', { class: 'chartbox' }, svg));
   if (m.kind !== 'event') {
     const w = S.weekdayStats(ser, st.range[0], st.range[1]);
@@ -2062,12 +2063,13 @@ function dayCurve(rows, m, ws) {
 
 function sleepTimeline(rows, ws) {
   const lanes = ['inBed', 'awake', 'rem', 'core', 'deep', 'unspec'];
-  const W = 720, L = 84, R = 12, T = 8, lh = 22, H = T + lanes.length * lh + 24;
+  const phone = matchMedia('(max-width: 600px)').matches; // 手機用較窄的畫布，整晚一眼看完，不必橫向捲動
+  const W = phone ? 360 : 720, L = 84, R = 22, T = 8, lh = 22, H = T + lanes.length * lh + 24;
   const off = rows[0]?.off ?? 0;
   const x = (t) => L + ((W - L - R) * Math.max(0, Math.min(S.D, t - (ws - off)))) / S.D;
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '夜間睡眠時間軸，每列一種分期，數值見下方原始紀錄' });
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: phone ? 'fit' : '', role: 'img', 'aria-label': '夜間睡眠時間軸，每列一種分期，數值見下方原始紀錄' });
   lanes.forEach((k, i) => svg.append(sv('text', { class: 'axis', x: 0, y: T + i * lh + 15 }, SLEEP_ZH[k])));
-  for (let hr = 0; hr <= 24; hr += 4) {
+  for (let hr = 0; hr <= 24; hr += phone ? 6 : 4) {
     const xx = L + ((W - L - R) * hr) / 24;
     svg.append(sv('line', { class: 'grid', x1: xx, x2: xx, y1: T, y2: T + lanes.length * lh }), sv('text', { class: 'axis', x: xx, y: H - 6, 'text-anchor': 'middle' }, `${(12 + hr) % 24}:00`));
   }

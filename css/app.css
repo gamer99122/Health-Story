@@ -41,13 +41,13 @@ progress { width: 100%; }
 .scroll { overflow-x: auto; }
 table.data { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--surface); font-size: .92rem; font-variant-numeric: tabular-nums; }
 table.data th, table.data td { border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
-table.data tr:last-child td { border-bottom: 0; }
+table.data tbody tr:last-child > * { border-bottom: 0; }
 table.data th { color: var(--ink2); }
 table.data th:first-child, table.data td:first-child { text-align: left; }
 /* 窄螢幕橫向捲動時，第一欄（項目名稱）固定在左側 */
 .scroll table.data th:first-child, .scroll table.data td:first-child { position: sticky; left: 0; background: var(--surface); }
 table.data tbody tr:hover td { background: var(--page); }
-table.data td.text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 8em; }
+table.data td.text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 11em; }
 /* 星期幾總覽：格子下方小字是資料天數；標示格用粗體與淡底色（不靠顏色單獨傳達，粗體也看得出） */
 table.wk td small { display: block; font-size: .75rem; font-weight: 400; }
 table.wk td.pick { font-weight: 700; background: color-mix(in srgb, var(--s1) 16%, var(--surface)); }
@@ -192,7 +192,7 @@ body:not(.simple) .simple-only { display: none !important; }
 .rings stop.r1 { stop-color: var(--s8); } .rings stop.r2 { stop-color: var(--s3); } .rings stop.r3 { stop-color: var(--s1); }
 .rings .g-a { stop-opacity: .45; } .rings .g-b { stop-opacity: 1; }
 .rings .center { fill: var(--ink); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rings .center-sub { fill: var(--ink2); font-size: 11px; }
+.rings .center-sub { fill: var(--ink2); font-size: 15px; }
 .ring-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto auto auto 1fr; gap: 8px 10px; align-items: baseline; font-variant-numeric: tabular-nums; }
 .ring-list li { display: contents; }
 .ring-list i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
@@ -285,7 +285,6 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 32px; }
 .health-legend i { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); }
 @media (max-width: 600px) {
   .trend-controls button, .health-days button { min-height: 44px; }
-  .trend-plot text { font-size: 14px; }
 }
 
 /* 心率曲線的區間底色與曲線 */
@@ -359,7 +358,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); -webkit-backdrop-filter: blur(8px
 progress { height: 8px; border-radius: 999px; accent-color: var(--accent); }
 details { background: var(--surface); border-radius: var(--r); padding: 4px 20px; box-shadow: var(--shadow); } details[open] { padding-bottom: 12px; }
 .cmp-details { background: none; box-shadow: none; padding: 0; }
-@media (max-width: 560px) { main { padding: 4px 16px 32px; } .card .v { font-size: 1.5rem; } .metric, .story { padding: 16px; } .quick button { padding: 4px 8px; } }
+@media (max-width: 560px) { main { padding: 4px 16px 32px; } .card .v { font-size: 1.5rem; } .metric, .story { padding: 16px; } }
 .tile.wide { grid-column: 1 / -1; }
 .tile.wide ul { list-style: none; padding: 0; display: grid; gap: 6px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .trend-band { fill: var(--ink2); opacity: .14; }
@@ -406,3 +405,69 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .year-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .year-facts > div { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
 .year-facts dd { margin: 4px 0 0; font-size: clamp(1.2rem, 5vw, 2rem); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+/* ===== 勾選框、連結與手機版面 ===== */
+input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+label:has(> input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.metric:not([style*="--c"]) > h3::before { display: none; } /* 沒有指標色時不留圓點的空位 */
+/* 文字連結的可點範圍加大，不改變排版 */
+button.link { position: relative; }
+button.link::after { content: ""; position: absolute; inset: -10px -8px; }
+.controls label, .controls select { min-width: 0; max-width: 100%; }
+.dlg-head button, .pager button { flex: none; }
+.trend-dialog { border-radius: 0; }
+
+@media (max-width: 600px) {
+  /* 期間：七個快選排成一行，起迄並排，下拉選單各佔一行 */
+  .period { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px 12px; padding: 12px; }
+  .period .quick, .period label:has(select) { grid-column: 1 / -1; }
+  .quick { flex-wrap: nowrap; }
+  .quick button { flex: auto; padding: 4px 2px; font-size: .82rem; white-space: nowrap; }
+  .period input, .period select { flex: 1; min-width: 0; padding-inline: 10px; }
+
+  /* 圖表控制鈕：縮小間距，少佔幾行 */
+  .trend-controls { gap: 6px; }
+  .trend-controls button, .trend-controls select { padding-inline: 10px; font-size: .88rem; }
+  .trend-controls label { font-size: .88rem; }
+  .wide-hint { display: none; }
+  .trend-plot svg { aspect-ratio: 330 / 172; } /* 與 trendPlot() 的手機寬度一致 */
+  .trend-plot text { font-size: 13px; }
+
+  /* 熱圖維持可辨識的大小，超出時橫向捲動；rtl 讓捲軸一開始停在最近的日期 */
+  .chartbox:has(> .fixed) { direction: rtl; }
+  .chartbox svg.fixed { direction: ltr; width: auto; max-width: none; height: 160px; margin: 0 auto 0 0; }
+
+  .chartbox svg.fit:not(.fixed) { min-width: 0; } /* 已用手機寬度繪製，不必捲動 */
+
+  table.data th, table.data td { padding: 10px; }
+}
+@media (max-width: 560px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card { padding: 14px; }
+  /* 名稱與圓環同一行，數值獨佔下一行，才不會被圓環擠成多行 */
+  .card .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  .card .head > div { display: contents; }
+  .card .v { grid-area: 2 / 1 / auto / -1; font-size: 1.4rem; }
+  .card .k { grid-area: 1 / 1; }
+  .gauge { grid-area: 1 / 2; width: 40px; height: 40px; }
+  .gauge .center { font-size: 20px; }
+}
+/* 矮螢幕（例如 iPhone SE）：年度回顧再收緊一些 */
+@media (max-width: 600px) and (max-height: 700px) {
+  .year-dialog[open] { gap: 8px; padding: 12px; }
+  .year-page { padding-block: 0; }
+  .year-big { margin-bottom: 4px; font-size: 2.5rem; }
+  .year-big small { display: inline; margin-left: 6px; font-size: 1.1rem; }
+  .year-page h2 { font-size: 1.05rem; }
+  .year-page .story-text { font-size: 1rem; }
+  .year-page .story-text + .story-text { margin-top: 2px; }
+  .year-page .story-chart, .year-page .ring-wrap, .year-grid { margin-top: 10px; }
+  .year-page .diary.hb .drow { min-height: 1.4rem; }
+  .year-page .ring-list { gap: 2px 10px; }
+  .year-rows, .year-facts { margin: 10px 0; }
+  .year-rows > div { padding: 5px 0; }
+  .year-rows dd { font-size: .9rem; }
+  .year-rows b { font-size: 1.15rem; }
+  .year-facts { gap: 8px; }
+  .year-facts > div { padding: 10px 12px; }
+}

@@ -48,6 +48,17 @@ test('年度回顧：睡眠用中位數，過長的紀錄不當成最久的一�
   assert.match(p.lines[0], /7 小時 30 分（中位數）/);
   assert.match(p.lines[1], /23:00 左右睡、07:00 左右起床/);
   assert.match(p.lines[2], /1\/6（二）醒來那晚，9 小時 00 分/);
+  assert.deepEqual(p.clock, { bed: 660, wake: 1140 }); // 從中午起算的分鐘：23:00、07:00
+});
+
+test('年度回顧：三圈只算三圈都有紀錄的日子，沒有圓圈資料就略過', () => {
+  const x = (move, exercise = 30) => ({ move, moveGoal: 400, exercise, exerciseGoal: 30, stand: 12, standGoal: 12 });
+  const rings = { [day('2025-12-31')]: x(500), [day('2026-01-01')]: x(500), [day('2026-01-02')]: x(100), [day('2026-01-03')]: x(500), [day('2026-01-04')]: x(500, null) };
+  const p = page(build({ rings }), 'rings');
+  assert.equal(p.big, '2');
+  assert.match(p.lines[0], /3 天裡，占 67%/);
+  assert.deepEqual(p.rings.move, [3, 4]);
+  assert.equal(page(build({ steps: fill('2026-03-01', '2026-03-10', () => ({ v: 1000 })) }), 'rings'), undefined);
 });
 
 test('年度回顧：運動、紀錄、連續天數，用語不評價', () => {
@@ -58,6 +69,7 @@ test('年度回顧：運動、紀錄、連續天數，用語不評價', () => {
     steps: fill('2026-01-01', '2026-12-21', (d) => ({ v: 3000 + (d % 7) * 500 })),
   });
   assert.equal(page(pages, 'workouts').big, '4');
+  assert.deepEqual(page(pages, 'workouts').types.byType, { Running: 2, Walking: 2 });
   assert.match(page(pages, 'records').unit, /步行，5\/3/); // 2000 分鐘那次是忘了按結束
   assert.match(page(pages, 'records').lines[0], /5\/2（六）的跑步，8.2 公里/);
   assert.equal(page(pages, 'days').big, '3');

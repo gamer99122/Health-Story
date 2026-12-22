@@ -65,7 +65,7 @@ const TYPE_COLOR = {
   Hiking: 'var(--s6)', Swimming: 'var(--s7)', HighIntensityIntervalTraining: 'var(--s8)',
 };
 // 各種運動占全部次數（或時間）的圓環；超過 8 種時，第 8 種起合併成「其他運動」，加起來才會等於合計
-function typeDonut(types, byType, total, text, center) {
+export function typeDonut(types, byType, total, text, center) {
   const shown = types.length > 8 ? types.slice(0, 7) : types;
   const items = shown.map((t) => ({ label: workoutName(t), v: byType[t], color: TYPE_COLOR[t] }));
   if (types.length > shown.length) {

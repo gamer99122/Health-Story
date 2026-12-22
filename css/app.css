@@ -376,7 +376,10 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .year-big { margin: 4px 0 16px; font-size: clamp(3rem, 13vw, 6.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.04em; color: var(--c, var(--ink)); font-variant-numeric: tabular-nums; }
 .year-big small { display: block; margin-top: 6px; font-size: 1.2rem; font-weight: 500; line-height: 1.4; letter-spacing: 0; color: var(--ink); }
 .year-page .story-text + .story-text { margin-top: 6px; }
-.year-page .story-chart, .year-grid { margin-top: 24px; }
+.year-page .story-chart, .year-page .ring-wrap, .year-grid { margin-top: 24px; }
+.year-page .rings { width: 210px; height: 210px; }
+/* 手機：運動圓環縮小，常見的 5 種以內一個畫面放得下，方便截圖 */
+@media (max-width: 600px) { .year-page .ring-wrap { gap: 12px; margin-top: 16px; } .year-page .donut:not(.clock) { width: 140px; height: 140px; } }
 .year-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(100%, 720px); margin: 0 auto; }
 .year-nav button { min-width: 7em; min-height: 44px; }
 .year-nav button:disabled { opacity: .45; cursor: default; }

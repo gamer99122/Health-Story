@@ -5,7 +5,8 @@ import { workoutName } from './core.js';
 import { h, tint } from './dom.js';
 import { nf, dur, clock, fmtDay, wd } from './format.js';
 import { versus } from './story.js';
-import { hbars, pointLine } from './charts.js';
+import { hbars, pointLine, clockRing, ringsChart } from './charts.js';
+import { typeDonut } from './workouts.js';
 
 // shortcut: 「最多、最長」只用固定上限排除明顯的記錄錯誤（忘了按結束等），上限內的錯誤值仍會列出；要更準需逐類型訂合理範圍
 const CAPS = { steps: 100000, sleep: 16 * 60, workout: 12 * 60 };
@@ -63,7 +64,7 @@ export function buildYear({ year, first, end, steps, sleep, rhr, rings, workouts
       `有紀錄的 ${sl.valid} 晚合計。一般一晚睡 ${dur(sl.med)}（中位數）。`,
       sc.n && `通常 ${clock(sc.bed)} 左右睡、${clock(sc.wake)} 左右起床。`,
       longest && `睡最久的一晚是 ${wd(longest[0])}醒來那晚，${dur(longest[1].v)}。`,
-    ] });
+    ], clock: sc.n ? { bed: sc.bed, wake: sc.wake } : null });
     facts.push([dur(sl.med), '一般一晚睡眠（中位數）']);
     row('睡眠（一般一晚）', sl.med, before(sleep, 'med'), dur);
   }
@@ -94,7 +95,7 @@ export function buildYear({ year, first, end, steps, sleep, rhr, rings, workouts
     pages.push({ key: 'workouts', title: '這一年的運動', big: int(total.count), unit: '次', lines: [
       `加起來 ${dur(total.dur)}，有運動的日子共 ${run.active} 天。`,
       `最常做的是${workoutName(types[0][0])}（${f(types[0][1])}）。`,
-    ], bars: types.slice(0, 5).map(([t, n]) => ({ label: workoutName(t), v: n, text: f(n) })), more: types.length > 5 ? `次數最多的 5 種，另有 ${types.length - 5} 種未列。` : null });
+    ], types: { names: types.map(([t]) => t), byType: Object.fromEntries(types), total: total.count, f } });
     facts.push([f(total.count), '運動'], [`${run.active} 天`, '有運動的日子']);
 
     const valid = wos.filter((w) => w.dur <= CAPS.workout), longest = topOf(valid, (w) => w.dur), far = topOf(valid.filter((w) => w.km > 0), (w) => w.km);
@@ -109,6 +110,14 @@ export function buildYear({ year, first, end, steps, sleep, rhr, rings, workouts
       row('運動次數', total.count, prev.length, f);
       row('運動時間', total.dur, S.workoutStats(prev).dur, dur);
     }
+  }
+
+  const rs = S.ringStats(rings, s, e), [full, recorded] = rs.all;
+  if (recorded) {
+    const pct = `${Math.round((full / recorded) * 100)}%`;
+    pages.push({ key: 'rings', title: '三個圓圈都完成的日子', big: int(full), unit: '天', lines: [
+      `三圈都有紀錄的 ${recorded} 天裡，占 ${pct}。`,
+    ], rings: { ...rs, pct } });
   }
 
   const ring = S.ringHabits(rings, s, e).longest;
@@ -152,7 +161,7 @@ export function buildYear({ year, first, end, steps, sleep, rhr, rings, workouts
     .map((p) => ({ ...p, lines: p.lines.filter(Boolean) }));
 }
 
-const COLOR = { steps: 's1', months: 's1', sleep: 's7', heart: 's5', workouts: 's2', records: 's2', days: 's1' };
+const COLOR = { steps: 's1', months: 's1', sleep: 's7', heart: 's5', workouts: 's2', records: 's2', rings: 's3', days: 's1' };
 
 // 12 個月 × 31 天
 function dayGrid({ year, s, e, level, bySteps }) {
@@ -180,6 +189,9 @@ function pageBody(p) {
       p.lines.map((t) => h('p', { class: 'story-text' }, t))),
     p.bars && hbars(p.bars, p.title),
     p.points && pointLine(p.points.pts, p.points.s, p.points.e, p.points.f, '每月安靜時心跳（中位數）'),
+    p.clock && h('div', { class: 'ring-wrap' }, clockRing(p.clock.bed, p.clock.wake, null, `24 小時鐘面：通常 ${clock(p.clock.bed)} 睡、${clock(p.clock.wake)} 起床`)),
+    p.types && typeDonut(p.types.names, p.types.byType, p.types.total, p.types.f, [int(p.types.total), '次']),
+    p.rings && ringsChart([['活動', p.rings.move, 'r1'], ['運動', p.rings.exercise, 'r2'], ['站立', p.rings.stand, 'r3']], [p.rings.pct, '三圈全達']),
     p.grid && h('div', {}, dayGrid(p.grid)),
     p.rows && h('dl', { class: 'year-rows' }, p.rows.map(([label, cur, prev, text]) => h('div', {}, h('dt', {}, label), h('dd', {}, h('b', {}, cur), h('span', {}, text), h('small', { class: 'muted' }, `${p.cmp} ${prev}`))))),
     p.facts && h('dl', { class: 'year-facts' }, p.facts.map(([v, label]) => h('div', {}, h('dt', {}, label), h('dd', {}, v)))),

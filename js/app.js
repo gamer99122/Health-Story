@@ -2092,6 +2092,12 @@ bindWorkouts({ st, render, action, simpleGran, granLbl, cmpRange, whenText, cmpL
 // 頁籤列貼在標題列下方；標題列高度會隨視窗寬度與內容改變
 const topBar = document.querySelector('.top');
 new ResizeObserver(() => document.documentElement.style.setProperty('--top', getComputedStyle(topBar).position === 'sticky' ? topBar.offsetHeight + 'px' : '0px')).observe(topBar);
+// 捲過一個畫面後才出現回到頂端的浮動按鈕
+addEventListener('scroll', () => { $('topBtn').hidden = scrollY < innerHeight; }, { passive: true });
+$('topBtn').onclick = () => {
+  scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  document.querySelector('#tabs [aria-selected="true"]')?.focus({ preventScroll: true }); // 按鈕隨後會隱藏，鍵盤焦點移回頁籤
+};
 $('pickBtn').onclick = () => $('file').click();
 $('yearBtn').onclick = () => openYear(yearReviews());
 $('changeBtn').onclick = () => $('file').click();

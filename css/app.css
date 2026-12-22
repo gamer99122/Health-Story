@@ -363,3 +363,31 @@ details { background: var(--surface); border-radius: var(--r); padding: 4px 20px
 .tile.wide { grid-column: 1 / -1; }
 .tile.wide ul { list-style: none; padding: 0; display: grid; gap: 6px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .trend-band { fill: var(--ink2); opacity: .14; }
+
+/* 年度回顧：全螢幕翻頁，一頁一件事 */
+.year-dialog { border-radius: 0; background: var(--page); }
+.year-dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+.year-bar { display: flex; gap: 4px; }
+.year-bar i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+.year-bar i.on { background: var(--ink); }
+.year-stage { flex: 1; min-height: 0; overflow-y: auto; display: flex; }
+.year-page { width: min(100%, 720px); margin: auto; padding: 8px 4px; animation: fade-up .4s ease-out both; }
+.year-page h2 { margin: 0; font-size: 1.2rem; font-weight: 600; color: var(--ink2); }
+.year-big { margin: 4px 0 16px; font-size: clamp(3rem, 13vw, 6.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.04em; color: var(--c, var(--ink)); font-variant-numeric: tabular-nums; }
+.year-big small { display: block; margin-top: 6px; font-size: 1.2rem; font-weight: 500; line-height: 1.4; letter-spacing: 0; color: var(--ink); }
+.year-page .story-text + .story-text { margin-top: 6px; }
+.year-page .story-chart, .year-grid { margin-top: 24px; }
+.year-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(100%, 720px); margin: 0 auto; }
+.year-nav button { min-width: 7em; min-height: 44px; }
+.year-nav button:disabled { opacity: .45; cursor: default; }
+.year-grid { display: grid; grid-template-columns: 2.8em repeat(31, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.year-grid span { font-size: .75rem; color: var(--ink2); white-space: nowrap; }
+.year-grid i { aspect-ratio: 1; border-radius: 2px; }
+.year-rows, .year-facts { margin: 20px 0; }
+.year-rows > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.year-rows dt, .year-facts dt { color: var(--ink2); font-size: .9rem; }
+.year-rows dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; }
+.year-rows b { font-size: 1.4rem; }
+.year-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.year-facts > div { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.year-facts dd { margin: 4px 0 0; font-size: clamp(1.2rem, 5vw, 2rem); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }

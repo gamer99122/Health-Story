@@ -7,6 +7,7 @@ import { $, h, sv, table, tint } from './dom.js';
 import { nf, dur, fmt, fmtDiff, fmtDay, fmtDayW, fmtRange, clock, fromNoon, localTime, md, wd } from './format.js';
 import { padOf, niceMax, gauge, meter, hbars, donut, hoursCenter, clockRing, pointLine, ringsChart } from './charts.js';
 import { bindWorkouts, workoutsPanel } from './workouts.js';
+import { buildYear, openYear } from './year.js';
 
 // ---------- 指標與頁籤 ----------
 const Q = 'HKQuantityTypeIdentifier', C = 'HKCategoryTypeIdentifier', SLEEP_TYPE = C + 'SleepAnalysis';
@@ -248,6 +249,7 @@ function initReport() {
       h('button', { type: 'button', 'data-k': k, onclick: () => setQuick(k) }, label),
     ),
   );
+  $('yearBtn').hidden = !yearReviews().length;
   const avail = [...METRICS.values()].filter(hasData);
   $('tMetric').append(...avail.map((m) => h('option', { value: m.key }, m.label)));
   if (!avail.some((m) => m.key === st.metric)) {
@@ -264,6 +266,19 @@ function initReport() {
     setQuick(st.rangeKey === 'custom' ? DEFAULTS.rangeKey : st.rangeKey, true);
   }
   render();
+}
+
+// 年度回顧：每個有內容的年份，由新到舊；沿用使用者選的來源
+function yearReviews() {
+  const of = (key) => series(METRICS.get(key)), out = [];
+  const yearOf = (d) => +S.dayStr(d).slice(0, 4);
+  for (let year = yearOf(data.end); Number.isFinite(data.first) && year >= yearOf(data.first); year--) {
+    const pages = buildYear({ year, first: data.first, end: data.end, steps: of(Q + 'StepCount'), sleep: of('sleep'), rhr: of(Q + 'RestingHeartRate'), rings: data.rings, workouts: data.workouts });
+    if (pages) {
+      out.push([year, pages]);
+    }
+  }
+  return out;
 }
 
 function setQuick(k, silent) {
@@ -2069,6 +2084,7 @@ bindWorkouts({ st, render, action, simpleGran, granLbl, cmpRange, whenText, cmpL
 const topBar = document.querySelector('.top');
 new ResizeObserver(() => document.documentElement.style.setProperty('--top', getComputedStyle(topBar).position === 'sticky' ? topBar.offsetHeight + 'px' : '0px')).observe(topBar);
 $('pickBtn').onclick = () => $('file').click();
+$('yearBtn').onclick = () => openYear(yearReviews());
 $('changeBtn').onclick = () => $('file').click();
 $('file').onchange = () => {
   if ($('file').files[0]) {

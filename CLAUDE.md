@@ -37,6 +37,7 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - `js/format.js`：數字、時間、日期的顯示格式（`nf`、`dur`、`fmt`、`clock`、`md`、`wd` 等），不碰 DOM。
 - `js/charts.js`：通用圖表（`hbars`（長條一律用它，每列都要寫出數值，不可只標最高）、`donut`（占比；使用者偏好圓形，占比類優先用它）、`clockRing`（24 小時鐘面）、`pointLine`、`ringsChart`、`gauge`、`meter`、`padOf`、`niceMax`），只吃傳入的數列，不讀應用程式狀態。與指標、期間、`st` 有關的圖（`spark`、`trendPlot` 等）留在 `app.js`。
 - `js/workouts.js`：運動頁（簡單／專業、心率區間、單次運動、個人紀錄、節奏走勢）。需要 `app.js` 的 `st`、`render`、`action`、`simpleGran`、`granLbl`、`cmpRange`、`whenText`、`cmpLabel`，由 `app.js` 在「事件」區段呼叫 `bindWorkouts()` 傳入，不反向匯入 `app.js`；`data` 會被重新指派，所以每次繪製以 `workoutsPanel(data)` 傳入。新增拆出的頁面模組照這個模式。
+- `js/year.js`：年度回顧（標題列按鈕開啟的全螢幕翻頁）。`buildYear()` 把某一年整理成頁面陣列（不碰 DOM，`tests/year.test.mjs` 測），沒有資料的頁略過；`openYear()` 只負責畫面。年份範圍獨立，不跟上方期間選擇器走。
 - 運動心率：解析時把每筆心率打包進 typed array，`finish()` 才依運動時間窗配對（檔案中紀錄與運動的先後不固定）。每次運動只存平均／最低／最高、每 bpm 的秒數直方圖 `hr.hist` 與 ≤120 點曲線；區間（最大心率的 50–90%）在主執行緒用 `stats.js` 的 `hrZones` 依使用者可改的最大心率即時計算，不必重掃。
 - 運動配速：只用每次運動的總時間 ÷ 總距離，不讀 GPX（規格明訂只列附件數）。
 - 橫條清單 `hbars()` 的容器有 `.diary.hb`：桌面用 subgrid 讓各列欄寬一致且不換行，≤600px 改為「標籤＋數值一行、長條下一行」。表格儲存格的 `.text` 用 `overflow-wrap: anywhere`，不要改回 `break-all`。

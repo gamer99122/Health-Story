@@ -302,7 +302,6 @@ main { padding: 8px 24px 48px; }
 
 /* 控制項 */
 select, input[type="date"] { border-radius: 10px; }
-input[type="range"] { background: none; }
 button:hover:not(:disabled):not(.card):not(.link) { background: color-mix(in srgb, var(--fill) 70%, var(--ink2) 30%); }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
 button[aria-pressed="true"], #modeBtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }

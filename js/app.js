@@ -1392,7 +1392,7 @@ function trendExplorer(initial, choices = null) {
   const bounds = [Math.min(data.first, st.range[0]), Math.max(data.last, st.range[1])];
   const latest = data.last;
   let [start, end] = st.range, pinned = null, displayed, active = initial, updates = [], rows = [];
-  let compare = st.cmp !== 'off', average = false, showBand = true;
+  let compare = st.cmp !== 'off', showBand = true;
   const grain = h('select', { 'aria-label': '圖表時間粒度', onchange: repaint },
     [['auto', '自動'], ['day', '日'], ['week', '週'], ['month', '月']].map(([value, label]) => h('option', { value }, label)));
   grain.value = st.granAuto ? 'auto' : st.gran;
@@ -1489,8 +1489,10 @@ function trendExplorer(initial, choices = null) {
       const ser = trendSeries(m);
       const current = trendBuckets(ser, start, end, g, m.kind);
       const previous = cr ? trendBuckets(ser, ...cr, g, m.kind) : null;
-      const smoothing = average && g === 'day' && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq
-        ? current.map((b) => S.movingAvg7(ser, b.from)) : null;
+      // 日圖自動畫；HRV 已有自己的移動中位數線，不重複
+      const averages = g === 'day' && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq && m.key !== Q + 'HeartRateVariabilitySDNN'
+        ? current.map((b) => S.movingAvg7(ser, b.from)) : [];
+      const smoothing = averages.some((v) => v != null) ? averages : null;
       // 平常的範圍：同一粒度下，截至圖表迄日的過去 365 天各點的中間一半；總和、最大值、時鐘、低頻與心率區間圖不畫
       const band = showBand && ['sum', 'dur', 'avg', 'sleep'].includes(m.kind) && !m.lowFreq && m.key !== Q + 'HeartRate'
         ? S.typicalRange(trendBuckets(ser, Math.max(bounds[0], end - 364), end, g, m.kind).map((b) => b.v)) : null;
@@ -1520,10 +1522,10 @@ function trendExplorer(initial, choices = null) {
         values.length ? '｜區間最低 ' + trendValue(m, Math.min(...values)) + '｜最高 ' + trendValue(m, Math.max(...values)) : '',
         h('small', {}, ['日', '週', '月'][['day', 'week', 'month'].indexOf(g)] + '資料 · ' +
           ({ sum: '有紀錄日的日均', dur: '有紀錄日的日均', event: '合計', sleep: '每晚中位數', clock: '中位時間（睡眠結束日）', max: '最高值' }[m.kind] ?? '有紀錄日的日均'),
-          cr ? ' · 虛線按區間順序比較 ' + fmtRange(cr) : '', smoothing ? ' · 7 日移動平均' : '',
+          cr ? ' · 虛線按區間順序比較 ' + fmtRange(cr) : '', smoothing ? ' · 較粗的線是最近 7 天平均' : '',
           band ? ` · 灰色帶是過去一年的中間一半（${trendValue(m, band[0])}～${trendValue(m, band[1])}）` : '',
           m.key === Q + 'HeartRate' ? ' · 直線為最低至最高，圓點為平均' : '',
-          m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 橘線為最近七個區間的移動中位數' : ''));
+          m.key === Q + 'HeartRateVariabilitySDNN' ? ' · 較粗的線為最近七個區間的移動中位數' : ''));
       svg.addEventListener('keydown', (e) => {
         const i = current.findIndex((b) => pinned != null && b.from <= pinned && pinned <= b.to);
         if (e.key === 'Escape') {
@@ -1582,7 +1584,6 @@ function trendExplorer(initial, choices = null) {
   });
   root.append(presets, chosen, controls,
     h('div', { class: 'trend-controls' }, dateLabel, check('比較期間', compare, (value) => { compare = value; }),
-      check('7 日移動平均（日圖）', average, (value) => { average = value; }),
       check('你平常的範圍', showBand, (value) => { showBand = value; }), full),
     h('small', { class: 'muted' }, '點選固定日期，拖曳平移，雙指縮放。', h('span', { class: 'wide-hint' }, '也可按住 Shift 並滾動縮放；鍵盤可用方向鍵與 ＋／－。')),
     plots, readout, detail);

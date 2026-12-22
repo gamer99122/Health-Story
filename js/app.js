@@ -1290,7 +1290,6 @@ function trendExplorer(initial, choices = null) {
   const dateLabel = h('strong', { class: 'trend-dates' });
   const bounds = [Math.min(data.first, st.range[0]), Math.max(data.last, st.range[1])];
   const latest = data.last;
-  const overview = sv('svg', { viewBox: '0 0 300 36', preserveAspectRatio: 'none', class: 'trend-overview', 'aria-hidden': 'true' });
   let [start, end] = st.range, pinned = null, displayed, active = initial, updates = [], rows = [];
   let compare = st.cmp !== 'off', average = false, showBand = true;
   const goals = new Map();
@@ -1308,13 +1307,6 @@ function trendExplorer(initial, choices = null) {
     const length = Math.max(1, Math.min(bounds[1] - bounds[0] + 1, rounded));
     move(start + (span() - length) * anchor, length);
   };
-  const slider = (label, isStart) => h('input', { type: 'range', 'aria-label': label,
-    onchange: (e) => {
-      const day = +e.target.value;
-      if (isStart) move(day, end - day + 1);
-      else move(start, day - start + 1);
-    } });
-  const from = slider('圖表起日', true), to = slider('圖表迄日', false);
   const presets = h('div', { class: 'trend-controls' });
   if (choices) {
     const groups = [
@@ -1393,21 +1385,6 @@ function trendExplorer(initial, choices = null) {
     const g = grain.value === 'auto' ? simpleGran(start, end) : grain.value;
     const cr = compare ? S.compareRange(st.cmp === 'off' ? 'prev' : st.cmp, start, end, st.cmpStart) : null;
     dateLabel.textContent = fmtRange([start, end]);
-    for (const [input, min, max, day] of [[from, bounds[0], end, start], [to, start, bounds[1], end]]) {
-      input.min = min;
-      input.max = max;
-      input.value = day;
-      input.setAttribute('aria-valuetext', fmtDay(day));
-    }
-    const width = 300 / (bounds[1] - bounds[0] + 1);
-    const window = sv('rect', { class: 'trend-selection', x: (start - bounds[0]) * width, y: 0, width: span() * width, height: 36 });
-    const mini = trendBuckets(trendSeries(active[0]), ...bounds, simpleGran(...bounds), active[0].kind);
-    const max = Math.max(1, ...mini.map((b) => Math.abs(b.v ?? 0)));
-    overview.replaceChildren(window, ...mini.filter((b) => b.v != null).map((b) => {
-      const height = Math.max(1, Math.abs(b.v) / max * 30);
-      return sv('rect', { class: 'trend-bar', x: (b.from - bounds[0]) * width, y: 34 - height,
-        width: (b.to - b.from + 1) * width * 0.8, height });
-    }));
     rows = active.map((m) => {
       const ser = trendSeries(m);
       const current = trendBuckets(ser, start, end, g, m.kind);
@@ -1514,16 +1491,10 @@ function trendExplorer(initial, choices = null) {
   root.addEventListener('fullscreenchange', () => {
     full.textContent = document.fullscreenElement === root ? '離開全螢幕' : '放大圖表';
   });
-  overview.addEventListener('click', (e) => {
-    const rect = overview.getBoundingClientRect();
-    const target = bounds[0] + (e.clientX - rect.left) / rect.width * (bounds[1] - bounds[0] + 1);
-    move(target - (span() - 1) / 2, span());
-  });
   root.append(presets, chosen, controls,
     h('div', { class: 'trend-controls' }, dateLabel, check('比較期間', compare, (value) => { compare = value; }),
       check('7 日移動平均（日圖）', average, (value) => { average = value; }),
       check('你平常的範圍', showBand, (value) => { showBand = value; }), full),
-    overview, h('div', { class: 'trend-navigator' }, h('label', {}, '起日 ', from), h('label', {}, '迄日 ', to)),
     h('small', { class: 'muted' }, '點選固定日期，拖曳平移。按住 Shift 並滾動或用雙指縮放。鍵盤可用方向鍵與 ＋／－。'),
     plots, readout, detail);
   refreshChoices();

@@ -1,6 +1,6 @@
 // 通用圖表：只吃傳進來的數列，不讀應用程式狀態。回傳 DOM／SVG 元素，文字都走 textContent。
 import { h, sv, tint } from './dom.js';
-import { md } from './format.js';
+import { md, fmtDay } from './format.js';
 
 // 小圖縱軸留白：至少涵蓋數值 ±5%，避免小變化被放大成大起伏（走勢小圖與點線圖共用）
 export const padOf = (lo, hi) => Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.1);
@@ -61,20 +61,18 @@ export function hbars(items, aria) {
 }
 
 // 依日期位置連接各點，不因中間沒資料而斷線；上下留白避免放大小變化；標出第一點與最後一點
-// pts：[{ d, v, tip? }]，tip 為滑鼠提示文字（預設為日期）
+// pts：[{ d, v, tip? }]，tip 為該點的日期說明（預設為日期）
 export function pointLine(pts, s, e, txt, aria, hiName = '最高') {
   const W = 600, H = 150, L = 16, R = 16, T = 26, B = 34;
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
   const pad = padOf(lo, hi);
   const x = (d) => (e === s ? W / 2 : L + ((d - s) / (e - s)) * (W - L - R));
   const y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / (hi - lo + 2 * pad));
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'points', role: 'img', 'aria-label': aria });
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'points', role: 'group', tabindex: 0, 'aria-label': `${aria}，用左右方向鍵看各點` });
   svg.append(sv('path', { class: 'cur', d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.d).toFixed(1)} ${y(p.v).toFixed(1)}`).join(''), pathLength: 1 }));
   pts.forEach((p, i) => {
     const end = i === 0 || i === pts.length - 1;
-    const c = sv('circle', { class: end ? 'dot' : 'dot sm', cx: x(p.d), cy: y(p.v), r: end ? 5 : 2.5 });
-    c.append(sv('title', {}, `${p.tip ?? md(p.d)}：${txt(p.v)}`));
-    svg.append(c);
+    svg.append(sv('circle', { class: end ? 'dot' : 'dot sm', cx: x(p.d), cy: y(p.v), r: end ? 5 : 2.5 }));
   });
   // 頭尾的日期與數值放在圖下方那一列，永遠不會被線壓到
   const label = (p, anchor) => {
@@ -92,7 +90,48 @@ export function pointLine(pts, s, e, txt, aria, hiName = '最高') {
     svg.append(sv('circle', { class: 'dot', cx: x(top.d), cy: y(top.v), r: 5 }));
     svg.append(sv('text', { class: 'axis val', y: y(top.v) - 10, ...edgeAnchor(x(top.d), W, x(top.d) - 6, x(top.d) + 6) }, `${hiName} ${txt(top.v)}`));
   }
-  return h('div', { class: 'chartbox story-chart' }, svg);
+  // 滑鼠移過、手指點選或方向鍵：標出最近的一點，並顯示含年份的日期與數值
+  const mark = sv('circle', { class: 'dot', r: 6, visibility: 'hidden' }), tip = h('div', { class: 'tip', role: 'status', hidden: true });
+  svg.append(mark);
+  let at = -1;
+  const show = (i) => {
+    at = i;
+    const p = pts[i];
+    tip.hidden = !p;
+    mark.setAttribute('visibility', p ? 'visible' : 'hidden');
+    if (!p) {
+      return;
+    }
+    const left = (x(p.d) / W) * 100;
+    mark.setAttribute('cx', x(p.d));
+    mark.setAttribute('cy', y(p.v));
+    tip.replaceChildren(`${(p.tip ?? md(p.d)).replace(md(p.d), fmtDay(p.d))}　`, h('b', {}, txt(p.v)));
+    tip.style.left = `${left}%`;
+    tip.style.top = `${(y(p.v) / H) * 100}%`;
+    tip.style.transform = `translate(-${left}%, calc(-100% - 12px))`; // 越靠邊越往內偏，不會超出圖
+  };
+  const nearest = (ev) => {
+    const r = svg.getBoundingClientRect(), px = ((ev.clientX - r.left) / r.width) * W;
+    show(pts.reduce((a, p, i) => (Math.abs(x(p.d) - px) < Math.abs(x(pts[a].d) - px) ? i : a), 0));
+  };
+  svg.addEventListener('pointermove', nearest);
+  svg.addEventListener('pointerdown', nearest);
+  svg.addEventListener('pointerleave', (ev) => {
+    if (ev.pointerType === 'mouse') {
+      show(-1);
+    }
+  });
+  svg.addEventListener('blur', () => show(-1));
+  svg.addEventListener('keydown', (ev) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+    if (step) {
+      ev.preventDefault();
+      show(at < 0 ? pts.length - 1 : Math.min(pts.length - 1, Math.max(0, at + step)));
+    } else if (ev.key === 'Escape') {
+      show(-1);
+    }
+  });
+  return h('div', { class: 'line-wrap story-chart' }, h('div', { class: 'chartbox story-chart' }, svg), tip);
 }
 
 // 圓環圖：各項占全部的比例；旁邊列出名稱、數值與百分比，不只靠顏色辨識。items：[{ label, v, text, color }]，center：[大字, 小字]

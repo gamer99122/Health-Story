@@ -181,6 +181,7 @@ body:not(.simple) .simple-only { display: none !important; }
 .story .link { align-self: flex-start; margin-top: auto; }
 .story .spark { height: 60px; }
 .story-chart svg { min-width: 0 !important; }
+.line-wrap { position: relative; }
 .points .val { fill: var(--ink); font-weight: 600; }
 .points .dot { animation: fade .5s ease-out .5s both; }
 .points .dot.sm { stroke: none; }

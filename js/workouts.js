@@ -292,10 +292,11 @@ function workoutRhythm(cur, s, e) {
   out.push(...workoutHeat(cur, s, e), ...zoneTrend(cur, s, e));
   for (const t of PACE_TYPES) {
     const list = st.wType === 'all' || st.wType === t ? cur.filter((w) => w.type === t) : [];
-    const pts = S.weeklyPace(list), hr = S.weeklyHr(list);
+    const week = (x) => ({ ...x, tip: `${md(x.d)} 起的一週` });
+    const pts = S.weeklyPace(list).map(week), hr = S.weeklyHr(list).map(week);
     if (pts.length >= 3) {
       out.push(h('p', { class: 'chart-title' }, `${workoutName(t)}每週配速（每公里花的時間，數字越小越快；每點是一週）`),
-        pointLine(pts, pts[0].d, pts[pts.length - 1].d, (v) => `${S.paceStr(v)} /km`, `${workoutName(t)}每週配速`));
+        pointLine(pts, pts[0].d, pts[pts.length - 1].d, (v) => `${S.paceStr(v)} /km`, `${workoutName(t)}每週配速`, '最慢'));
     }
     if (hr.length >= 3) {
       out.push(h('p', { class: 'chart-title' }, `${workoutName(t)}每週平均心率（次／分；可和上方配速對照）`),

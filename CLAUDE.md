@@ -31,11 +31,12 @@ node tools/accept.mjs edge http://localhost:8080/ C:\temp\synthetic.zip   # 無�
 - `js/core.js`：解析與日彙總，不碰 DOM，worker 和 Node 測試共用。`CATALOG` 定義每個 HealthKit 類型的 `kind`（`sum`／`dur`／`sleep`／`avg`／`max`／`event`）與單位換算表；`kind` 決定後續每一層的統計口徑。`scanDay()` 為單日明細重掃主檔（上限 `SCAN_LIMIT` 筆）。`LIMITS` 是 ZIP 的安全上限。睡眠一晚只算最長的一段（`mainSleep()`），同一天其他時段（例如午睡）放在 `other`；`asleep`、分期、`start`／`end` 都不含它。步數每天每個來源另存 `hours`（24 小時，相加等於 `sum`），由 `stats.js` 的 `hourly()` 取平均。
 - `js/stats.js`：期間、每日序列、比較、分桶，不碰 DOM。日期一律用「自 1970-01-01 起的整數日」（`parseDay`／`dayStr`）。累計型每天只採用一個來源（`cumSeries`，`auto` 會選有效區間聯集最長的來源）。
 - `js/story.js`：白話句子（簡單模式與「重點故事」）。`SAME_PCT` 是全站共用的「差不多」門檻。
-- `js/trend.js`：趨勢圖的視窗與分桶。
+- `js/trend.js`：趨勢圖的視窗與分桶（純計算）。
+- `js/trend-view.js`：可縮放趨勢圖 `trendExplorer()`（各指標共用）與「趨勢與比較」頁 `explorePanel()`。和 `workouts.js` 同一模式：由 `app.js` 呼叫 `bindTrend()` 傳入共用函式，`data` 每次以參數傳入。與日曆共用的 `explorerMetrics`、`trendValue`、`dailySummary` 等留在 `app.js`。
 - `js/app.js`：整個 UI。`GROUPS` 定義指標群組與各群組的指標類型（決定顏色輪流與明細內容），`TABS` 定義頁籤及其包含的群組；沒有資料的頁籤與群組自動隱藏。
 - `js/dom.js`：`$`、`h()`、`sv()`、`table`、`tint`，不依賴應用程式狀態。
 - `js/format.js`：數字、時間、日期的顯示格式（`nf`、`dur`、`fmt`、`clock`、`md`、`wd` 等），不碰 DOM。
-- `js/charts.js`：通用圖表（`hbars`（長條一律用它，每列都要寫出數值，不可只標最高）、`donut`（占比；使用者偏好圓形，占比類優先用它）、`clockRing`（24 小時鐘面）、`pointLine`、`ringsChart`、`gauge`、`meter`、`padOf`、`niceMax`），只吃傳入的數列，不讀應用程式狀態。與指標、期間、`st` 有關的圖（`spark`、`trendPlot` 等）留在 `app.js`。
+- `js/charts.js`：通用圖表（`hbars`（長條一律用它，每列都要寫出數值，不可只標最高）、`donut`（占比；使用者偏好圓形，占比類優先用它）、`clockRing`（24 小時鐘面）、`pointLine`、`ringsChart`、`gauge`、`meter`、`padOf`、`niceMax`），只吃傳入的數列，不讀應用程式狀態。與指標、期間、`st` 有關的圖（`spark` 等）留在 `app.js` 或各頁面模組。
 - `js/workouts.js`：運動頁（簡單／專業、心率區間、單次運動、個人紀錄、節奏走勢）。需要 `app.js` 的 `st`、`render`、`action`、`simpleGran`、`granLbl`、`cmpRange`、`whenText`、`cmpLabel`，由 `app.js` 在「事件」區段呼叫 `bindWorkouts()` 傳入，不反向匯入 `app.js`；`data` 會被重新指派，所以每次繪製以 `workoutsPanel(data)` 傳入。新增拆出的頁面模組照這個模式。
 - `js/year.js`：年度回顧（標題列按鈕開啟的全螢幕翻頁）。`buildYear()` 把某一年整理成頁面陣列（不碰 DOM，`tests/year.test.mjs` 測），沒有資料的頁略過；`openYear()` 只負責畫面。年份範圍獨立，不跟上方期間選擇器走。
 - 運動心率：解析時把每筆心率打包進 typed array，`finish()` 才依運動時間窗配對（檔案中紀錄與運動的先後不固定）。每次運動只存平均／最低／最高、每 bpm 的秒數直方圖 `hr.hist` 與 ≤120 點曲線；區間（最大心率的 50–90%）在主執行緒用 `stats.js` 的 `hrZones` 依使用者可改的最大心率即時計算，不必重掃。

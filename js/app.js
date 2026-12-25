@@ -664,7 +664,7 @@ function metricDetails(m, ser, s, e) {
   const out = [], f = (v) => fmt(m, v), recent = days.slice(-14);
   if (m.kind === 'event') {
     out.push(h('p', { class: 'chart-title' }, '最近有紀錄的日子'),
-      h('ul', { class: 'facts' }, days.slice(-5).reverse().map(([d, x]) => h('li', {}, `${wd(d)}　${x.v} 次`))));
+      h('ul', { class: 'facts' }, days.slice(-5).reverse().map(([d, x]) => h('li', {}, `${wd(d, st.range)}　${x.v} 次`))));
     return out;
   }
   if (days.length >= 4) {
@@ -698,7 +698,7 @@ function metricDetails(m, ser, s, e) {
     });
     out.push(h('p', { class: 'chart-title' }, '星期幾的一般值（中位數）'), hbars(byWd, `${plainLabel(m)}，星期幾的一般值`));
     const top = [...days].sort((a, b) => b[1].v - a[1].v).slice(0, 3);
-    out.push(h('p', { class: 'chart-title' }, '最多的 3 天'), h('ul', { class: 'facts' }, top.map(([d, x]) => h('li', {}, `${wd(d)}　${f(x.v)}`))));
+    out.push(h('p', { class: 'chart-title' }, '最多的 3 天'), h('ul', { class: 'facts' }, top.map(([d, x]) => h('li', {}, `${wd(d, st.range)}　${f(x.v)}`))));
   }
   return out;
 }
@@ -746,7 +746,11 @@ function dashTiles(s, e, cr) {
 }
 
 // ---------- 重點故事（白話描述，給不想看細節的人） ----------
-const whenText = () => ({ year: '今年', month: '這個月', all: '所有紀錄期間', custom: '這段期間' })[st.rangeKey] ?? `最近 ${st.rangeKey} 天`;
+// 直接寫年月：保存的報表可能隔年（隔月）才打開，不能寫「今年」「這個月」
+const whenText = () => {
+  const [y, m] = S.dayStr(data.end).split('-');
+  return { year: `${y} 年`, month: `${y} 年 ${+m} 月`, all: '所有紀錄期間', custom: '這段期間' }[st.rangeKey] ?? `最近 ${st.rangeKey} 天`;
+};
 const cmpLabel = () => (cmpRange() ? ({ prev: '前一段期間', year: '去年同期', custom: '比較期間' })[st.cmp] : null);
 // 活動圓圈的簡單圖：同心圓環＋各時段三圈全完成天數；ctx 供故事句使用
 function ringsSimple(s, e) {
@@ -906,7 +910,7 @@ function storyPanel() {
   const stp = stat(Q + 'StepCount');
   if (stp) {
     const w = S.weekdayStats(stp.ser, s, e);
-    ctx.steps = { valid: stp.cur.valid, mean: stp.cur.mean, prev: stp.prevV, best: stp.cur.max && { date: md(stp.cur.max.d), v: stp.cur.max.v }, weekday: w.weekday, weekend: w.weekend };
+    ctx.steps = { valid: stp.cur.valid, mean: stp.cur.mean, prev: stp.prevV, best: stp.cur.max && { date: md(stp.cur.max.d, st.range), v: stp.cur.max.v }, weekday: w.weekday, weekend: w.weekend };
     charts.steps = tint(hbars(bars(stp.ser, (v) => `${nf(0).format(v)} 步`), '各時段平均每天步數'), METRICS.get(Q + 'StepCount').color);
     links.steps = 'activity';
   }
@@ -959,7 +963,7 @@ function storyPanel() {
   if (hasData(wt)) {
     const fl = S.firstLast(series(wt), s, e);
     if (fl.n) {
-      ctx.weight = { n: fl.n, first: fl.first.v, last: fl.last.v, firstDate: md(fl.first.d), lastDate: md(fl.last.d), unit: wt.unit };
+      ctx.weight = { n: fl.n, first: fl.first.v, last: fl.last.v, firstDate: md(fl.first.d, st.range), lastDate: md(fl.last.d, st.range), unit: wt.unit };
       const pts = [];
       for (let d = s; d <= e; d++) {
         if (series(wt).get(d)) {
@@ -1030,7 +1034,7 @@ function leadText(m) {
   }
   const vs = plainVersus(m, v, prev?.valid ? pval(m, prev) : null);
   if (m.kind === 'max') {
-    return `${whenText()}${plainLabel(m)}最大的一次是 ${fmt(m, v)}（${md(cur.max.d)}）${vs ? '，' + vs : ''}。`;
+    return `${whenText()}${plainLabel(m)}最大的一次是 ${fmt(m, v)}（${md(cur.max.d, st.range)}）${vs ? '，' + vs : ''}。`;
   }
   return `${whenText()}${plainLabel(m)}是 ${fmt(m, v)}${vs ? '，' + vs : ''}。`;
 }
@@ -1485,10 +1489,10 @@ function ringHabitSection(r, s, e) {
     return null;
   }
   const hb = S.ringHabits(data.rings, s, e);
-  const span = (x) => `${md(x.end - x.n + 1)}–${md(x.end)}`;
+  const span = (x) => `${md(x.end - x.n + 1, st.range)}–${md(x.end, st.range)}`;
   const facts = [
     h('li', {}, `最長連續三圈全達：${hb.longest.n} 天${hb.longest.n ? `（${span(hb.longest)}）` : ''}`),
-    h('li', {}, `最近一個完整紀錄日（${md(hb.cur.end)}）往前連續三圈全達：${hb.cur.n} 天`),
+    h('li', {}, `最近一個完整紀錄日（${md(hb.cur.end, st.range)}）往前連續三圈全達：${hb.cur.n} 天`),
   ];
   if (hb.miss.days) {
     facts.push(h('li', {}, `沒有三圈全達的 ${hb.miss.days} 天裡：活動圈沒達成 ${hb.miss.move} 天、運動圈 ${hb.miss.exercise} 天、站立圈 ${hb.miss.stand} 天（一天可能有多圈沒達成）`));

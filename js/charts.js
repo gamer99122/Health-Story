@@ -77,7 +77,9 @@ export function pointLine(pts, s, e, txt, aria, hiName = '最高') {
   // 頭尾的日期與數值放在圖下方那一列，永遠不會被線壓到
   const label = (p, anchor) => {
     const t = sv('text', { class: 'axis', x: x(p.d), y: H - 8, 'text-anchor': anchor });
-    t.append(sv('tspan', {}, `${p.tip ?? md(p.d)}　`), sv('tspan', { class: 'val' }, txt(p.v)));
+    const day = md(p.d, [pts[0].d, pts[pts.length - 1].d]);
+    // 含年份時只寫日期，手機上頭尾標籤才不會重疊；完整說明在提示框
+    t.append(sv('tspan', {}, `${day === md(p.d) ? p.tip ?? day : day}　`), sv('tspan', { class: 'val' }, txt(p.v)));
     svg.append(t);
   };
   label(pts[0], 'start');

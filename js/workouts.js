@@ -50,12 +50,12 @@ function workoutsSimple(all, types, s, e, gran) {
   const far = all.filter((w) => w.km).reduce((a, w) => (!a || w.km > a.km ? w : a), null);
   out.push(h('p', { class: 'chart-title' }, '紀錄亮點'),
     h('ul', { class: 'facts' },
-      h('li', {}, `最長的一次：${wd(longest.day)} ${workoutName(longest.type)}，${dur(longest.dur)}`),
-      far ? h('li', {}, `距離最遠的一次：${wd(far.day)} ${workoutName(far.type)}，${km(far.km)}`) : null));
+      h('li', {}, `最長的一次：${wd(longest.day, [s, e])} ${workoutName(longest.type)}，${dur(longest.dur)}`),
+      far ? h('li', {}, `距離最遠的一次：${wd(far.day, [s, e])} ${workoutName(far.type)}，${km(far.km)}`) : null));
 
   out.push(h('p', { class: 'chart-title' }, '最近幾次運動'),
     h('ul', { class: 'facts' }, [...all].sort((a, b) => b.start - a.start).slice(0, 5).map((w) =>
-      h('li', {}, `${wd(w.day)} ${localTime(w.start, w.off).slice(6, 11)}　${workoutName(w.type)}　${dur(w.dur)}${w.km ? '　' + km(w.km) : ''}`))));
+      h('li', {}, `${wd(w.day, [s, e])} ${localTime(w.start, w.off).slice(6, 11)}　${workoutName(w.type)}　${dur(w.dur)}${w.km ? '　' + km(w.km) : ''}`))));
   return out;
 }
 
@@ -274,7 +274,7 @@ function workoutRhythm(cur, s, e) {
   const out = [
     h('dl', { class: 'kv' },
       h('dt', {}, '有運動的天數'), h('dd', {}, `${r.active}／${r.days} 天`),
-      h('dt', {}, '最長連續運動'), h('dd', {}, r.longestRun ? `${r.longestRun} 天（到 ${md(r.runEnd)}）` : '—'),
+      h('dt', {}, '最長連續運動'), h('dd', {}, r.longestRun ? `${r.longestRun} 天（到 ${md(r.runEnd, [s, e])}）` : '—'),
       h('dt', {}, '最長連續沒運動'), h('dd', {}, `${r.longestGap} 天`)),
     ...bars(`${unit}運動距離`, kmRows, km),
     ...bars(`${unit}活動熱量`, rowsOf((w) => w.kcal), (v) => `${nf(0).format(v)} kcal`),

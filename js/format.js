@@ -29,8 +29,10 @@ export const clock = (minFromNoon) => {
 };
 export const fromNoon = S.fromNoon;
 export const localTime = (t, off) => new Date((t + off) * 1000).toISOString().slice(5, 19).replace('T', ' ').replace('-', '/');
-export const md = (d) => {
-  const [, m, dd] = S.dayStr(d).split('-');
-  return `${+m}/${+dd}`;
+// range 為文字所屬的期間：頭尾相差 12 個月以上時，同一個月日可能指不同年，要加年份
+export const md = (d, range) => {
+  const [y, m, dd] = S.dayStr(d).split('-');
+  const [a, b] = (range ?? [d, d]).map((x) => S.dayStr(x).split('-'));
+  return `${(b[0] - a[0]) * 12 + (b[1] - a[1]) >= 12 ? `${y}/` : ''}${+m}/${+dd}`;
 };
-export const wd = (d) => `${md(d)}（${'一二三四五六日'[S.weekday(d)]}）`;
+export const wd = (d, range) => `${md(d, range)}（${'一二三四五六日'[S.weekday(d)]}）`;

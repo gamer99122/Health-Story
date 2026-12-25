@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStories, recentStories, versus, PLAIN, baselineSentence } from '../js/story.js';
-import { dur } from '../js/format.js';
+import { dur, md, wd } from '../js/format.js';
+import { parseDay } from '../js/stats.js';
+
+test('期間頭尾相差 12 個月以上時，日期加上年份', () => {
+  const [a, b, c] = ['2025-01-01', '2025-12-31', '2026-01-05'].map(parseDay);
+  assert.equal(md(a), '1/1');
+  assert.equal(md(a, [a, b]), '1/1');
+  assert.equal(md(b, [b, c]), '12/31'); // 只是跨過元旦，不會混淆
+  assert.equal(wd(a, [a, c]), '2025/1/1（三）');
+});
 
 const base = { when: '今年', cmp: '去年同期', days: 100 };
 const steps = (v) => `${v} 步`;
